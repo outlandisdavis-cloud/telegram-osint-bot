@@ -1,0 +1,41 @@
+# secrets & local config
+.env
+
+# database
+*.db
+*.db-wal
+*.db-shm
+
+# telethon session files — grant FULL access to the linked account!
+*.session
+*.session-journal
+
+# external OSINT tools (cloned repos + their isolated venvs) — see README
+tools/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# runtime logs (rotated by the bot)
+logs/
+
+# docker compose state mount (SQLite DB + MTProto session)
+data/
+
+# added before publishing
+.env.*
+!.env.example
+*.session*
+osint.db*
+*.sqlite
+*.sqlite3
+*.log
+*.log.*
+.freebuff/
+.vscode/
+tools/.venv-holehe/
+.dev-token
+memoir.db

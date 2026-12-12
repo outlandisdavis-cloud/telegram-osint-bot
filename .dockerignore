@@ -1,0 +1,21 @@
+# Secrets & state — never bake into the image (mounted at runtime instead)
+.env
+*.session
+*.session-journal
+osint.db
+osint.db-*
+data
+logs
+
+# Local environments & external tools (rebuilt inside the image if requested)
+.venv
+tools
+.freebuff
+.vscode
+.git
+
+# Caches
+__pycache__
+**/__pycache__
+*.pyc
+.pytest_cache

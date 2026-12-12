@@ -1,0 +1,8 @@
+aiogram>=3.7,<4
+aiosqlite>=0.22,<1
+python-dotenv>=1.0
+telethon>=1.36,<2
+phonenumbers>=8.13
+pillow>=10
+sherlock-project>=0.16
+networkx>=3.2
