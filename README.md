@@ -593,8 +593,5 @@ tests/                   unittest suite (run: python -m unittest discover)
 
 This project was built with help from AI coding tools:
 
-- **Freebuff** (Freebuff Desktop), which keeps this project's chat link in `.freebuff/`
-- **GitHub Copilot**
-- **Kilo Code**
-
-The specific AI models used are not recorded in this repository.
+- **Kilo Code** (free tier). On the free tier, Kilo Code automatically picked the underlying models, so specific model names were not chosen by the author or recorded.
+- **Freebuff** (Freebuff Desktop)
