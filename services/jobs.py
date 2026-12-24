@@ -1,4 +1,4 @@
-"""Background jobs for long-running commands (/scan, /sherlock, /harvest, ...).
+"""Background jobs for long-running commands (/sherlock, /harvest, /investigate, ...).
 
 A handler submits a factory and returns at once; the job runs as its own task,
 reports progress through Job.progress, and delivers its result to the chat.

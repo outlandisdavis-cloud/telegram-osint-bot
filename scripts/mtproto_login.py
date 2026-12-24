@@ -70,7 +70,7 @@ async def _interactive(api_id: int, api_hash: str, session: str) -> int:
     name = " ".join(p for p in (me.first_name, me.last_name) if p)
     print(f"\n✅ Logged in as {name} (@{me.username or 'no username'}, id {me.id})")
     print(f"Session saved: {session}.session")
-    print("Restart the bot to activate the MTProto layer (/lookup, /scan, ...).")
+    print("Restart the bot to activate the MTProto layer (/lookup, ...).")
     return _finalize(client, session)
 
 

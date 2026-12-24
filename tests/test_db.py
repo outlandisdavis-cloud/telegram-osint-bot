@@ -2,7 +2,7 @@
 import unittest
 
 from db import Database
-from tests.helpers import CHAN_ID, GROUP_ID, T1, T2, make_fixture_db
+from tests.helpers import GROUP_ID, T1, T2, make_fixture_db
 
 
 class UsersAndNames(unittest.IsolatedAsyncioTestCase):
@@ -88,22 +88,6 @@ class Sightings(unittest.IsolatedAsyncioTestCase):
 
 
 class CrossReference(unittest.IsolatedAsyncioTestCase):
-    async def test_common_chats(self) -> None:
-        db = await make_fixture_db()
-        self.addAsyncCleanup(db.close)
-
-        common = await db.common_chats(1, 2)  # Anna & Bob
-        self.assertEqual(len(common), 1)
-        self.assertEqual(common[0]["id"], GROUP_ID)
-
-    async def test_overlap(self) -> None:
-        db = await make_fixture_db()
-        self.addAsyncCleanup(db.close)
-
-        ov = await db.overlap(GROUP_ID, CHAN_ID)
-        # Anna and Eve are in both; Bob is only in the group.
-        self.assertEqual({r["id"] for r in ov}, {1, 3})
-
     async def test_member_counts(self) -> None:
         db = await make_fixture_db()
         self.addAsyncCleanup(db.close)

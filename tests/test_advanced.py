@@ -1,6 +1,6 @@
 """Tests for the second-wave capabilities: media fingerprints, public channel
 posts, content/timing similarity, aliases, knowledge fallback, entity graph,
-infrastructure watches, erasure, timelines and graph analytics.
+infrastructure watches, erasure and timelines.
 
 Everything here is offline: Pillow images are generated in-memory, HTML and API
 payloads are fixtures captured from the live endpoints (2026-12-03).
@@ -14,7 +14,6 @@ from PIL import Image
 from services import aliases, entities, knowledge, media_intel, public_posts
 from services import similarity, sources
 from services import web_intel as wi
-from services.graph import analyse, build_graph, format_analysis
 from services.infra import classify as infra_classify
 from services.infra import diff as infra_diff
 from services.investigate import diff_findings, fmt_value
@@ -489,29 +488,6 @@ class CasesWithFindings(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fmt_value(None), "—")
         self.assertEqual(fmt_value([1, 2]), "1, 2")
         self.assertEqual(fmt_value(True), "yes")
-
-
-class GraphAnalytics(unittest.IsolatedAsyncioTestCase):
-    async def test_analyse_fixture(self) -> None:
-        db = await make_fixture_db()
-        self.addAsyncCleanup(db.close)
-        graph = build_graph(await db.export_memberships())
-        stats = analyse(graph)
-        self.assertEqual(stats["nodes"], 5)
-        self.assertEqual(stats["edges"], 5)
-        self.assertEqual(stats["components"][0], 5)
-        self.assertTrue(stats["hubs"])
-        self.assertTrue(stats["brokers"])
-        self.assertTrue(stats["communities"])
-
-        text = format_analysis(graph, stats)
-        self.assertIn("Network analysis", text)
-        self.assertIn("5 nodes", text)
-        self.assertIn("Brokers", text)
-
-    async def test_empty_graph(self) -> None:
-        self.assertEqual(analyse(build_graph([]))["nodes"], 0)
-        self.assertIn("empty", format_analysis(build_graph([]), analyse(build_graph([]))))
 
 
 if __name__ == "__main__":

@@ -1,12 +1,11 @@
-"""Registry drift guard, investigation classification, graph export, and
+"""Registry drift guard, investigation classification, and
 re-check diffing, plus the case and watch-list database operations."""
 import pathlib
 import unittest
 
-from handlers.basic import HELP_TEXT
+from handlers.basic import HELP_TEXT, START_TEXT
 from handlers.registry import COMMAND_SPECS, menu
 from services.investigate import classify
-from services.graph import build_graph, export_gexf
 from services.recheck import diff_sites
 from tests.helpers import make_fixture_db
 
@@ -37,6 +36,20 @@ class Registry(unittest.TestCase):
         names = [name for name, _ in COMMAND_SPECS]
         self.assertEqual(len(names), len(set(names)))
         self.assertEqual([c.command for c in menu()], names)
+
+    def test_removed_surveillance_commands_are_absent_from_help_and_menu(self) -> None:
+        removed = ("scan", "groups", "common", "overlap", "graph")
+        registered = {name for name, _ in COMMAND_SPECS}
+        menu_names = {c.command for c in menu()}
+        for name in removed:
+            self.assertNotIn(name, registered, f"/{name} is still registered")
+            self.assertNotIn(name, menu_names, f"/{name} is still in the Telegram menu")
+            self.assertNotIn(f"/{name}", HELP_TEXT, f"/{name} is still listed in /help")
+            self.assertNotIn(f"/{name}", START_TEXT, f"/{name} is still listed in /start")
+        # Investigation commands that /pivot and /timeline rely on stay listed.
+        for kept in ("investigate", "case", "cases", "pivot", "timeline"):
+            self.assertIn(kept, registered)
+            self.assertIn(f"/{kept}", HELP_TEXT)
 
 
 class Classify(unittest.TestCase):
@@ -69,29 +82,6 @@ class Recheck(unittest.TestCase):
 
     def test_no_change(self) -> None:
         self.assertEqual(diff_sites(["a", "b"], ["b", "a"]), ([], []))
-
-
-class Graph(unittest.IsolatedAsyncioTestCase):
-    async def test_graph_from_fixture(self) -> None:
-        db = await make_fixture_db()
-        self.addAsyncCleanup(db.close)
-        data, nodes, edges = await export_gexf(db)
-        self.assertGreater(edges, 0)
-        self.assertEqual(nodes, 5)  # 3 users + 2 chats
-        self.assertTrue(data.startswith(b"<?xml") or b"<gexf" in data)
-
-    def test_build_graph_labels_and_kinds(self) -> None:
-        rows = [
-            {
-                "user_id": 1, "chat_id": -100, "status": "member", "msg_count": 4,
-                "first_name": "Ann", "last_name": None, "username": "ann",
-                "chat_title": "Group", "chat_username": None, "chat_type": "supergroup",
-            }
-        ]
-        g = build_graph(rows)
-        self.assertEqual(g.nodes["user:1"]["label"], "Ann (@ann)")
-        self.assertEqual(g.nodes["chat:-100"]["kind"], "supergroup")
-        self.assertEqual(g.edges["user:1", "chat:-100"]["msgs"], 4)
 
 
 class CasesAndWatches(unittest.IsolatedAsyncioTestCase):

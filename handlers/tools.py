@@ -416,7 +416,7 @@ async def cmd_jobs(message: Message) -> None:
         return
     jobs = manager.list(message.from_user.id)
     if not jobs:
-        await message.answer("🗂 No jobs yet. Start one with /sherlock, /harvest or /scan.")
+        await message.answer("🗂 No jobs yet. Start one with /sherlock, /harvest or /investigate.")
         return
     lines = ["🗂 <b>Your jobs</b> (newest first):"]
     for j in jobs:

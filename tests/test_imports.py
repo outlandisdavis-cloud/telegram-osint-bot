@@ -21,6 +21,9 @@ class Imports(unittest.TestCase):
 
         self.assertIsNotNone(collectors.middleware.CollectorMiddleware)
         self.assertIsNotNone(collectors.snapshot.run_snapshot_loop)
+        self.assertIsNotNone(config.BOT_TOKEN)
+        self.assertIsNotNone(handlers.routers)
+        self.assertIsNotNone(main.main)
         self.assertIsNotNone(services.digest.build_digest)
         self.assertIsNotNone(services.digest.run_digest_loop)
         self.assertIsNotNone(utils.resolve.resolve_target)
@@ -52,7 +55,7 @@ class Imports(unittest.TestCase):
         commands = {c.command for c in COMMANDS}
         for expected in (
             "similar", "connectors", "search", "active", "digest", "export",
-            "lookup", "scan", "phone", "email", "ip", "domain", "btc", "eth",
+            "lookup", "phone", "email", "ip", "domain", "btc", "eth",
             "bin", "ddg", "keys", "sherlock", "harvest",
         ):
             self.assertIn(expected, commands)

@@ -35,8 +35,6 @@ START_TEXT = (
     "…and let you query the collected intelligence:\n"
     "  /whois — everything I know about a user\n"
     "  /chatinfo — group/channel analysis\n"
-    "  /common — groups two users share\n"
-    "  /overlap — members two chats share\n"
     "  /watch — alerts about a user or chat\n"
     "  /search /similar /connectors /active /digest /export — deeper intel\n\n"
     "⚠️ <b>Setup for full power</b>:\n"
@@ -56,9 +54,6 @@ HELP_TEXT = (
 
     "  /chatinfo [&lt;@chat | id&gt;] — group/channel analysis "
     "(no args = the chat you're in)\n"
-    "  /groups &lt;user&gt; — chats a user was seen in\n"
-    "  /common &lt;userA&gt; &lt;userB&gt; — shared monitored groups\n"
-    "  /overlap &lt;chatA&gt; &lt;chatB&gt; — shared known members\n"
     "  /similar &lt;user&gt; — users with shared chat membership (associates/alts)\n"
     "  /connectors — accounts bridging the most chats\n"
     "  /search [&lt;chat&gt;] &lt;query&gt; — search stored message text\n"
@@ -71,7 +66,6 @@ HELP_TEXT = (
     "  /posts &lt;@channel&gt; [pages] — import a public channel's latest posts\n"
     "  /aliases &lt;username&gt; — near-variants of a handle, checked on Telegram\n"
     "  /lookup &lt;@user | phone | link&gt; — LIVE lookup of anyone on Telegram\n"
-    "  /scan &lt;@channel&gt; [limit] — import a public channel's members\n"
 
     "  /phone &lt;number&gt; — carrier, country, line type + Telegram check\n"
     "  /email &lt;address&gt; — Gravatar, GitHub & breach history\n"
@@ -93,10 +87,9 @@ HELP_TEXT = (
     "  /investigate &lt;target&gt; — auto-detect the type, run every matching check, save as a case\n"
 
     "  /cases · /case &lt;id&gt; — list and reopen saved investigations\n"
-    "  /graph — entity graph as GEXF (opens in Gephi)\n"
     "  /recheck add|remove|list &lt;username&gt; — re-sweep a username and alert on changes\n"
     "\n⚙️ <b>Operations & governance</b>\n"
-    "  /jobs · /cancel &lt;id&gt; — background jobs (scan, sherlock, harvest, investigate)\n"
+    "  /jobs · /cancel &lt;id&gt; — background jobs (sherlock, harvest, investigate)\n"
     "  /purpose &lt;reason&gt; — required before sensitive lookups; logged with each one\n"
     "  /audit — your recent command history\n"
     "  /dnt add|remove|list &lt;target&gt; — do-not-target list (refused by sensitive lookups)\n"

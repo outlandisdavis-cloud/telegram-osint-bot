@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from db import Database
 from services import mtproto, web_preview
-from utils.fmt import ago, chat_ref, display_name, esc, row_chat_ref, user_ref
+from utils.fmt import ago, display_name, esc, row_chat_ref, user_ref
 
 LOG = logging.getLogger("lookup")
 
@@ -95,8 +95,8 @@ async def db_footnote(db: Database, user_id: int) -> str:
     chats = await db.user_chats(user_id, 10)
     if not chats:
         return (
-            "💾 <b>DB footprint</b>: none yet — scan their communities with "
-            "/scan to cross-reference them against everything collected so far."
+            "💾 <b>DB footprint</b>: none yet — this user has not been seen "
+            "in any monitored chat so far."
         )
     lines = [f"💾 <b>DB footprint</b> — seen in {len(chats)} chat(s):"]
     for c in chats:
@@ -146,6 +146,6 @@ async def live_lookup(db: Database, username: str) -> LookupResult | None:
         lines.append(f'🖼 <a href="{esc(preview["image"])}">profile photo</a>')
     lines.append(
         "\n⚠️ Connect a user account (scripts/mtproto_login.py) for real IDs, "
-        "user bios, phone checks and member scanning."
+        "user bios and phone checks."
     )
     return LookupResult("\n".join(lines), None, preview["kind"], None)

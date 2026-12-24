@@ -1,16 +1,15 @@
 """One-command investigations and their saved cases: /investigate, /cases,
-/case, /pivot, plus /graph (GEXF export or in-chat network analysis)."""
+/case, /pivot."""
 from __future__ import annotations
 
 import json
 
 from aiogram import Router
 from aiogram.filters import Command, CommandObject
-from aiogram.types import BufferedInputFile, Message
+from aiogram.types import Message
 
 from db import Database
 from services import entities, guard
-from services.graph import export_gexf, graph_summary
 from services.investigate import build_report, classify, diff_findings, fmt_value
 from services.jobs import Job, manager
 from services.report import case_footer, save_case
@@ -192,30 +191,3 @@ async def cmd_pivot(message: Message, command: CommandObject, db: Database) -> N
         "\n<i>Confidence is the evidence weight of the link, not proof of identity.</i>"
     )
     await message.answer(clip("\n".join(lines)), disable_web_page_preview=True)
-
-
-@router.message(Command("graph"))
-async def cmd_graph(message: Message, command: CommandObject, db: Database) -> None:
-    if message.from_user is None:
-        return
-    refusal = await guard.check(message, db, "graph")
-    if refusal:
-        await message.answer(refusal)
-        return
-
-    tokens = (command.args or "").split()
-    if tokens and tokens[0].lower() in ("stats", "analysis", "analyse", "analyze"):
-        await message.answer(await graph_summary(db), disable_web_page_preview=True)
-        return
-
-    data, nodes, edges = await export_gexf(db)
-    if edges == 0:
-        await message.answer("🕸 The graph is empty — collect some memberships first.")
-        return
-    await message.answer_document(
-        BufferedInputFile(data, filename="osint-graph.gexf"),
-        caption=(
-            f"🕸 Entity graph: {nodes:,} nodes, {edges:,} memberships. "
-            "Open in Gephi. /graph stats analyses it here. Handle as sensitive data."
-        ),
-    )
