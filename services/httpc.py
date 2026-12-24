@@ -24,6 +24,8 @@ from services import sources
 
 LOG = logging.getLogger("httpc")
 
+_ANSWERED = frozenset({200, 203, 204, 404})
+
 DEFAULT_RPS = 6.0
 # Provider-specific politeness (requests/second). Keyless APIs punish bursts.
 _PROVIDER_RPS: dict[str, float] = {
@@ -91,6 +93,10 @@ async def _request_text(
                     body = await resp.text()
                     sources.record_ok(host)
                     return body
+                if resp.status == 404:
+                    # Provider answered: the target simply has no record.
+                    sources.record_ok(host)
+                    return None
                 retryable = resp.status in (429, 500, 502, 503, 504)
                 sources.record_error(
                     host,
@@ -148,6 +154,38 @@ async def fetch_json(
         return None
 
 
+def _record_status(url: str, status: int) -> None:
+    host = host_of(url)
+    if status in _ANSWERED:
+        sources.record_ok(host)
+        return
+    sources.record_error(
+        host,
+        "rate_limited" if status == 429 else "unavailable",
+        f"HTTP {status}",
+    )
+
+
+class _TrackedRequest:
+    """Wrap aiohttp's request context so /sources sees client() traffic too."""
+
+    def __init__(self, inner, url: str):
+        self._inner = inner
+        self._url = url
+
+    async def __aenter__(self):
+        try:
+            resp = await self._inner.__aenter__()
+        except Exception as e:
+            sources.record_error(host_of(self._url), "network", str(e))
+            raise
+        _record_status(self._url, resp.status)
+        return resp
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return await self._inner.__aexit__(exc_type, exc, tb)
+
+
 class _Scoped:
     def __init__(self, session: aiohttp.ClientSession, headers, timeout):
         self._session = session
@@ -162,10 +200,10 @@ class _Scoped:
         return merged
 
     def get(self, url: str, **kwargs):
-        return self._session.get(url, **self._merge(kwargs))
+        return _TrackedRequest(self._session.get(url, **self._merge(kwargs)), url)
 
     def post(self, url: str, **kwargs):
-        return self._session.post(url, **self._merge(kwargs))
+        return _TrackedRequest(self._session.post(url, **self._merge(kwargs)), url)
 
 
 @asynccontextmanager

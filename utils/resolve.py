@@ -7,6 +7,7 @@ from aiogram.types import Message
 
 from db import Database
 from utils.fmt import display_name, esc, user_ref, chat_ref
+from utils.parse import clean_username
 
 
 @dataclass
@@ -47,17 +48,19 @@ async def resolve_target(
         parts = args.strip().split()
         token = parts[0] if parts else ""
 
-        if token.startswith("@") and len(token) > 1:
-            uname = token[1:]
-            row = await db.get_user_by_username(uname)
-            if row is not None:
-                return Target("user", row["id"], _user_label(row, row["id"]), row)
-            row = await db.get_chat_by_username(uname)
-            if row is not None:
-                return Target(
-                    "chat", row["id"], chat_ref(row["title"], row["username"], row["id"]), row
-                )
-            return None
+        if token and not token.lstrip("-").isdigit():
+            uname = clean_username(token)
+            if uname:
+                row = await db.get_user_by_username(uname)
+                if row is not None:
+                    return Target("user", row["id"], _user_label(row, row["id"]), row)
+                row = await db.get_chat_by_username(uname)
+                if row is not None:
+                    return Target(
+                        "chat", row["id"], chat_ref(row["title"], row["username"], row["id"]), row
+                    )
+                if token.startswith("@"):
+                    return None
 
         if token.lstrip("-").isdigit():
             tid = int(token)

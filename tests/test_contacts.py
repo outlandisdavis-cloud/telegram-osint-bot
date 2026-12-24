@@ -117,13 +117,21 @@ class GitHubAndHibpParsers(unittest.TestCase):
                     "BreachDate": "2013-10-04T00:00Z",
                     "DataClasses": ["Email addresses", "Password hints"],
                 },
+                {
+                    "Name": "LinkedIn",
+                    "BreachDate": "2012-05-05",
+                    "DataClasses": ["Email addresses", "Passwords"],
+                },
                 {"Title": "SomeSite", "DataClasses": []},
             ]
         )
-        self.assertEqual(breaches[0]["name"], "Adobe")
-        self.assertEqual(breaches[0]["date"], "2013-10-04")
-        self.assertIn("Email addresses", breaches[0]["data"])
-        self.assertEqual(breaches[1]["name"], "SomeSite")
+        self.assertEqual(breaches[0]["name"], "LinkedIn")
+        self.assertEqual(breaches[1]["name"], "Adobe")
+        self.assertEqual(breaches[1]["date"], "2013-10-04")
+        self.assertIn("Email addresses", breaches[1]["data"])
+        self.assertTrue(breaches[0]["passwords"])
+        self.assertFalse(breaches[1]["passwords"])
+        self.assertEqual(breaches[2]["name"], "SomeSite")
 
         self.assertEqual(parse_hibp([]), [])
 

@@ -292,6 +292,25 @@ class OpsMixin:
         await self._conn.commit()  # type: ignore[union-attr]
         return cur.rowcount > 0
 
+    async def investigations_for_target(self, target: str, limit: int = 20) -> list[aiosqlite.Row]:
+        """Saved cases whose target matches this identifier, with or without @."""
+        raw = (target or "").strip()
+        bare = raw.lstrip("@")
+        forms = []
+        for form in (raw, bare, f"@{bare}" if bare else ""):
+            lowered = form.lower()
+            if lowered and lowered not in forms:
+                forms.append(lowered)
+        if not forms:
+            return []
+        marks = ",".join("?" * len(forms))
+        return await self._fetchall(
+            f"SELECT id, ts, target, kind, actor_id, shared FROM investigations "
+            f"WHERE LOWER(target) IN ({marks}) OR LOWER(REPLACE(target, '@', '')) = ? "
+            f"ORDER BY ts DESC LIMIT ?",
+            (*forms, bare.lower(), limit),
+        )
+
     async def investigation_previous(
         self, target: str, kind: str, before_id: int
     ) -> aiosqlite.Row | None:

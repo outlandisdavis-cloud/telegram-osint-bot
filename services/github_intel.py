@@ -22,6 +22,8 @@ def parse_user(data: dict | None) -> dict | None:
         "company": data.get("company"),
         "location": data.get("location"),
         "blog": data.get("blog"),
+        "email": data.get("email"),
+        "twitter_username": data.get("twitter_username"),
         "followers": data.get("followers", 0),
         "following": data.get("following", 0),
         "public_repos": data.get("public_repos", 0),

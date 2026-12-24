@@ -29,6 +29,10 @@ class ResolveTarget(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(t)
         self.assertEqual((t.kind, t.id), ("user", 10))
 
+        t = await resolve_target(self.db, "zoe", None)
+        self.assertIsNotNone(t)
+        self.assertEqual((t.kind, t.id), ("user", 10))
+
         t = await resolve_target(self.db, "@gg", None)
         self.assertIsNotNone(t)
         self.assertEqual((t.kind, t.id), ("chat", -100999))

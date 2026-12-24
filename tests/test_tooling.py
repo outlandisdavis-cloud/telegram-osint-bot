@@ -7,6 +7,7 @@ import unittest
 
 from services.tooling import (
     HARVESTER_DEFAULT_SOURCES,
+    extract_maigret_leads,
     parse_harvester,
     parse_holehe,
     parse_maigret_report,
@@ -118,7 +119,11 @@ class MaigretParser(unittest.TestCase):
                     "site_name": "GitHub",
                     "url": "https://github.com/octocat",
                     "status": "Claimed",
-                    "ids": {},
+                    "ids": {
+                        "fullname": "The Octocat",
+                        "location": "San Francisco",
+                        "twitter_username": "octocat",
+                    },
                 }
             },
             "SoundCloud": {
@@ -141,6 +146,10 @@ class MaigretParser(unittest.TestCase):
         self.assertEqual(len(found), 2)
         self.assertEqual(found[0]["site"], "GitHub")
         self.assertEqual(found[1]["url"], "https://soundcloud.com/octocat")
+        leads = extract_maigret_leads(found)
+        self.assertEqual(leads["names"], ["The Octocat"])
+        self.assertEqual(leads["locations"], ["San Francisco"])
+        self.assertEqual(leads["handles"], ["octocat"])
 
     def test_bad_shapes(self) -> None:
         self.assertEqual(parse_maigret_report(None), [])

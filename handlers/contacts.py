@@ -3,7 +3,6 @@
 and Hunter.io deliverability verification)."""
 from __future__ import annotations
 
-import asyncio
 import logging
 
 import phonenumbers
@@ -13,17 +12,15 @@ from aiogram.types import Message
 
 import config
 from db import Database
-from services import disposable, guard, mtproto, web_intel
+from services import guard, mtproto
 from services.contact_intel import (
-    fetch_github,
-    fetch_gravatar,
-    fetch_hibp,
-    fetch_hunter,
     fetch_numverify,
     phone_intel,
     valid_email,
 )
+from services.investigate import collect_email
 from services.lookup import db_footnote, user_card
+from services.report import assemble, case_footer, save_case
 from utils.fmt import clip, esc
 from utils.parse import parse_lookup_arg
 
@@ -138,115 +135,29 @@ async def cmd_email(message: Message, command: CommandObject, db: Database) -> N
         await message.answer(refusal)
         return
 
-    domain = email.rsplit("@", 1)[-1].strip().lower()
-    gravatar, github, breaches, mx, hunter, auth, disposable_domain = await asyncio.gather(
-        fetch_gravatar(email),
-        fetch_github(email),
-        fetch_hibp(email, config.HIBP_API_KEY),
-        web_intel.fetch_dns_mx(domain),
-        fetch_hunter(email, config.HUNTER_IO_KEY),
-        web_intel.fetch_mail_auth(domain),
-        disposable.is_disposable(domain),
+    body, findings, sources, keys = await collect_email(email, holehe=False)
+    useful = any(findings.get(k) for k in ("gravatar", "github", "breaches", "hunter"))
+    next_steps = []
+    if not useful:
+        local = email.split("@")[0]
+        next_steps = [
+            f"<code>/holehe {esc(email)}</code> for site registrations",
+            f"<code>/investigate {esc(email)}</code> for Holehe plus a handle pivot",
+        ]
+        if local and not local.isdigit():
+            next_steps.append(
+                f"<code>/investigate {esc(local)}</code> in case the local part is a handle"
+            )
+    report = assemble(
+        f"📧 <b>Email intelligence</b> — <code>{esc(email)}</code>",
+        body[1:] if body and body[0].startswith("📧") else body,
+        key_findings=keys,
+        sources=sources,
+        next_steps=next_steps,
     )
-
-    lines = [f"📧 <b>Email intelligence</b> — <code>{esc(email)}</code>"]
-    if mx:
-        provider = web_intel.mail_provider(mx)
-        label = f" — {esc(provider)}" if provider else ""
-        lines.append(f"✉️ domain: <b>{esc(domain)}</b> · {len(mx)} MX{label} ({esc(mx[0][1])})")
-    elif mx == []:
-        lines.append(
-            f"✉️ domain: <b>{esc(domain)}</b> — <b>no MX records</b>: it cannot receive "
-            "mail (typo or dead domain?)"
+    if message.from_user is not None:
+        case_id, edges, digest = await save_case(
+            db, message.from_user.id, email.lower(), "email", report, findings
         )
-    else:
-        lines.append(f"✉️ domain: <b>{esc(domain)}</b> — MX lookup failed")
-
-    if hunter is not None:
-        verdict = {
-            "deliverable": "✅ deliverable",
-            "undeliverable": "❌ undeliverable",
-            "risky": "⚠️ risky",
-            "unknown": "❔ unknown",
-        }.get(hunter["result"], esc(str(hunter["result"])))
-        flags = [f for f, on in (("disposable", hunter["disposable"]), ("webmail", hunter["webmail"])) if on]
-        flag_str = f" · {', '.join(flags)}" if flags else ""
-        lines.append(f"🎯 Hunter: <b>{verdict}</b> · score {esc(hunter['score'])}/100{flag_str}")
-    elif config.HUNTER_IO_KEY:
-        lines.append("🎯 Hunter: check unavailable right now (rate limit or bad key)")
-    else:
-        lines.append(
-            "🎯 Hunter: not enabled — free key: "
-            '<a href="https://hunter.io/api-keys">hunter.io/api-keys</a> '
-            "→ set <code>HUNTER_IO_KEY</code>"
-        )
-
-    if disposable_domain:
-        lines.append("🗑 <b>Domain is a known disposable/temp-mail provider</b>")
-    elif disposable.is_free_provider(domain):
-        lines.append("🌐 Domain is a free webmail provider")
-
-    if auth:
-        spf = (
-            f"SPF {auth['spf_all']}" if auth.get("spf_all")
-            else ("SPF present" if auth.get("spf") else "no SPF")
-        )
-        dmarc = (
-            f"DMARC p={auth['dmarc_policy']}" if auth.get("dmarc_policy")
-            else "no DMARC"
-        )
-        lines.append(f"🛡 {esc(spf)} · {esc(dmarc)}")
-
-    if gravatar is not None:
-        lines.append("")
-        lines.append("👤 <b>Gravatar profile found</b>:")
-        name = gravatar.get("display_name") or "(unnamed)"
-        if gravatar.get("profile_url"):
-            lines.append(f'  • <a href="{esc(gravatar["profile_url"])}">{esc(name)}</a>')
-        else:
-            lines.append(f"  • {esc(name)}")
-        if gravatar.get("location"):
-            lines.append(f"  • 📍 {esc(gravatar['location'])}")
-        if gravatar.get("about"):
-            lines.append(f"  • 📝 {esc(str(gravatar['about'])[:200])}")
-        if gravatar.get("avatar_url"):
-            lines.append(f'  • 🖼 <a href="{esc(gravatar["avatar_url"])}">avatar</a>')
-    else:
-        lines.append("👤 Gravatar: no public profile for this address")
-
-    lines.append("")
-    if github is None:
-        lines.append("🐙 GitHub: check unavailable right now (rate limit)")
-    elif github:
-        lines.append(f"🐙 <b>GitHub: {len(github)} account(s) with this public email</b>:")
-        for g in github:
-            lines.append(f'  • <a href="{esc(g["url"])}">@{esc(g["login"])}</a>')
-    else:
-        lines.append("🐙 GitHub: no accounts found")
-
-    lines.append("")
-    if breaches is None:
-        lines.append(
-            '🩹 Breaches: not checked — get a key at '
-            '<a href="https://haveibeenpwned.com/API/Key">haveibeenpwned.com</a> '
-            '(low-cost) and set <code>HIBP_API_KEY</code>'
-        )
-    elif not breaches:
-        lines.append("🩹 Breaches: ✅ none known on Have I Been Pwned")
-    else:
-        lines.append(f"🩹 <b>Breaches: found in {len(breaches)}</b>:")
-        for b in breaches[:8]:
-            when = f" ({b['date']})" if b["date"] else ""
-            data = f" — {esc(b['data'])}" if b["data"] else ""
-            lines.append(f"  • <b>{esc(b['name'])}</b>{when}{data}")
-        if len(breaches) > 8:
-            lines.append(f"  … and {len(breaches) - 8} more")
-
-    local_part = email.split("@")[0]
-    if local_part and not local_part.isdigit():
-        lines.append(
-            f"\n💡 Cross-check: try <code>/lookup @{esc(local_part)}</code> "
-            "in case they use the same handle on Telegram"
-        )
-
-    await message.answer(clip("\n".join(lines)), disable_web_page_preview=True)
+        report += case_footer(case_id, digest, edges, email.lower())
+    await message.answer(clip(report), disable_web_page_preview=True)

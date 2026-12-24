@@ -35,6 +35,7 @@ import aiohttp
 
 from services import httpc
 from services.cache import ttl
+from services.outcome import Outcome
 
 LOG = logging.getLogger("web_intel")
 
@@ -228,9 +229,9 @@ def parse_abuseipdb(d: dict | None) -> dict | None:
     }
 
 
-async def fetch_abuseipdb(ip: str, api_key: str) -> dict | None:
+async def check_abuseipdb(ip: str, api_key: str) -> Outcome:
     if not api_key:
-        return None
+        return Outcome(None, "skipped", "no key")
     url = f"https://api.abuseipdb.com/api/v2/check?ipAddress={urllib.parse.quote(ip)}&maxAgeInDays=90"
     try:
         async with httpc.client(
@@ -239,11 +240,19 @@ async def fetch_abuseipdb(ip: str, api_key: str) -> dict | None:
         ) as session:
             async with session.get(url) as resp:
                 if resp.status != 200:
-                    return None
-                return parse_abuseipdb(await resp.json(content_type=None))
+                    return Outcome(None, "failed", f"HTTP {resp.status}")
+                parsed = parse_abuseipdb(await resp.json(content_type=None))
+                if parsed is None:
+                    return Outcome(None, "failed", "unreadable response")
+                return Outcome(parsed, "answered")
     except Exception as e:
         LOG.debug("abuseipdb failed: %s", e)
-        return None
+        return Outcome(None, "failed", str(e)[:80] or "network error")
+
+
+async def fetch_abuseipdb(ip: str, api_key: str) -> dict | None:
+    outcome = await check_abuseipdb(ip, api_key)
+    return outcome.data if outcome.answered else None
 
 
 # --- Wayback Machine (archive.org CDX, keyless) ------------------------------------------
@@ -479,9 +488,9 @@ def parse_virustotal(d: dict | None) -> dict | None:
     }
 
 
-async def fetch_virustotal(domain: str, api_key: str) -> dict | None:
+async def check_virustotal(domain: str, api_key: str) -> Outcome:
     if not api_key:
-        return None
+        return Outcome(None, "skipped", "no key")
     url = f"https://www.virustotal.com/api/v3/domains/{urllib.parse.quote(domain)}"
     try:
         async with httpc.client(
@@ -490,11 +499,19 @@ async def fetch_virustotal(domain: str, api_key: str) -> dict | None:
         ) as session:
             async with session.get(url) as resp:
                 if resp.status != 200:
-                    return None
-                return parse_virustotal(await resp.json(content_type=None))
+                    return Outcome(None, "failed", f"HTTP {resp.status}")
+                parsed = parse_virustotal(await resp.json(content_type=None))
+                if parsed is None:
+                    return Outcome(None, "failed", "unreadable response")
+                return Outcome(parsed, "answered")
     except Exception as e:
         LOG.debug("virustotal failed: %s", e)
-        return None
+        return Outcome(None, "failed", str(e)[:80] or "network error")
+
+
+async def fetch_virustotal(domain: str, api_key: str) -> dict | None:
+    outcome = await check_virustotal(domain, api_key)
+    return outcome.data if outcome.answered else None
 
 
 # --- Bitcoin (blockchain.info, keyless) --------------------------------------------------------
