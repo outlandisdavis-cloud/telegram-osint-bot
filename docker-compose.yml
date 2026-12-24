@@ -4,7 +4,7 @@
 #   docker compose up -d --build
 #   docker compose logs -f
 #
-# One-time MTProto login (optional, enables /lookup & /scan):
+# One-time MTProto login (optional, enables /lookup):
 #   docker compose run --rm osint-bot /app/.venv/bin/python scripts/mtproto_login.py
 services:
   osint-bot:

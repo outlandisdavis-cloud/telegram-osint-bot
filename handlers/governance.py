@@ -16,7 +16,7 @@ router = Router(name="governance")
 
 PURPOSE_USAGE = (
     "🧾 <b>Usage</b>: /purpose &lt;reason&gt; — required before sensitive lookups "
-    "(lookup, scan, phone, email, whois, sherlock, harvest, investigate).\n"
+    "(lookup, phone, email, whois, sherlock, harvest, investigate).\n"
     "Example: /purpose verifying a seller before a payment\n"
     f"Valid for {config.PURPOSE_TTL_HOURS}h. Use /purpose alone to see the current one."
 )

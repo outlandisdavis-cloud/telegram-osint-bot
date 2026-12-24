@@ -398,16 +398,6 @@ class OpsMixin:
             (since_iso, since_iso, since_iso),
         )
 
-    async def export_memberships(self) -> list[aiosqlite.Row]:
-        return await self._fetchall(
-            """SELECT m.user_id, m.chat_id, m.status, m.msg_count,
-                      u.first_name, u.last_name, u.username,
-                      c.title AS chat_title, c.username AS chat_username, c.type AS chat_type
-               FROM chat_members m
-               LEFT JOIN users u ON u.id = m.user_id
-               JOIN chats c ON c.id = m.chat_id"""
-        )
-
     # --- media fingerprints -----------------------------------------------------------
 
     async def set_user_photo(self, user_id: int, phash: str) -> None:
@@ -715,13 +705,3 @@ class OpsMixin:
         events = [e for e in events if e.get("ts")]
         events.sort(key=lambda e: e["ts"], reverse=True)
         return events[:limit]
-
-    # --- scan churn ----------------------------------------------------------------------
-
-    async def chat_member_ids_before(self, chat_id: int, before_iso: str) -> set[int]:
-        """Members last seen before a scan started — candidates for 'gone'."""
-        rows = await self._fetchall(
-            "SELECT user_id FROM chat_members WHERE chat_id = ? AND last_seen < ?",
-            (chat_id, before_iso),
-        )
-        return {int(r["user_id"]) for r in rows}

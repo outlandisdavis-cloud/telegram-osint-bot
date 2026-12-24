@@ -8,9 +8,9 @@ A self-hosted Telegram bot (official Bot API, [aiogram 3](https://aiogram.dev)) 
   activity counts, and a live membership check.
 - 📊 **Group / channel analysis** — member counts with growth history, admin list,
   top posters, deleted accounts, recorded message volume.
-- 🔗 **Cross-reference engine** — groups two users share, members two chats share,
-  **similarity ranking** (shared chats **+ writing style + posting hours**) and
-  **connector detection** (accounts bridging the most communities).
+- 🔗 **Cross-reference engine** — **similarity ranking** (shared chats
+  **+ writing style + posting hours**) and **connector detection** (accounts
+  bridging the most communities).
 - 🧬 **Alt-account detection** — perceptual fingerprints of profile photos,
   compared by Hamming distance, plus a username-variant sweep that checks
   near-handles against Telegram.
@@ -29,10 +29,9 @@ A self-hosted Telegram bot (official Bot API, [aiogram 3](https://aiogram.dev)) 
 - 📤 **CSV export** — users / chats / membership / messages as a file, ready for
   Excel, Python, or graph tools like Gephi.
 - 🎯 **OSINT anyone** — live lookup of arbitrary targets outside your chats:
-  `/lookup @anyone` resolves any public username (or checks any phone number),
-  `/scan @channel` imports an entire public channel's membership into your
-  cross-reference graph without anyone joining it. Two tiers: a zero-risk
-  public web-preview mode, and full MTProto resolution via your own account.
+  `/lookup @anyone` resolves any public username (or checks any phone number).
+  Two tiers: a zero-risk public web-preview mode, and full MTProto resolution
+  via your own account.
 - 📞 **Phone intelligence** — `/phone <number>`: offline validity, country,
   region, carrier, line type and timezones (libphonenumber), plus a Telegram
   registration check that pulls the linked account's full dossier.
@@ -135,9 +134,6 @@ The more chats it lives in, the more powerful the cross-referencing becomes.
 | `/whois <@user \| id \| reply>` | Full dossier: names history, usernames history, chats seen in with activity, live membership check |
 | *(forward any message)* | Identifies the original sender (works in PM) |
 | `/chatinfo <@chat \| id>` | Live member count, admins, invite link, description + stored stats, member-count history, top posters, deleted accounts. No args = current chat |
-| `/groups <user>` | All chats the user was seen in |
-| `/common <userA> <userB>` | Monitored chats both users appear in |
-| `/overlap <chatA> <chatB>` | Members seen in both chats |
 | `/similar <user>` | Users ranked by shared chats, writing style (TF cosine) and posting hours, plus identical-photo matches — associates / possible alts |
 | `/connectors` | Accounts seen in the most distinct chats — community bridges |
 | `/search [chat] <query>` | Full-text search over stored message text (needs `STORE_MESSAGE_TEXT=true`) **and** imported public channel posts |
@@ -152,7 +148,6 @@ The more chats it lives in, the more powerful the cross-referencing becomes.
 | `/sources` | Provider health: failing / rate-limited vs. genuinely no data |
 | `/forget <target>` | Irreversibly erase everything stored for a target |
 | `/lookup <@user \| phone \| t.me link>` | **Live lookup of anyone** — resolves arbitrary usernames & phone numbers, shows bio/IDs/photo, saves to DB. Web-preview fallback without an account |
-| `/scan <@channel> [limit]` | Imports a public channel/supergroup's participants into the cross-reference graph (MTProto required); a rescan also reports members no longer present |
 | `/phone <number>` | Offline carrier/country/line-type intel + optional Numverify live cross-check (`NUMVERIFY_API_KEY`) + Telegram registration check (dossier if registered) |
 | `/email <address>` | Gravatar profile, GitHub accounts, MX/mail host, SPF/DMARC, disposable/free-provider detection, optional HIBP breach timeline (`HIBP_API_KEY`) and Hunter.io deliverability verification (`HUNTER_IO_KEY`). Results are saved as a case |
 | `/github <username>` | Public GitHub profile, top repos, recent public activity (keyless) |
@@ -178,7 +173,7 @@ The more chats it lives in, the more powerful the cross-referencing becomes.
 
 ---
 
-## OSINT anyone: live lookups & external scanning
+## OSINT anyone: live lookups
 
 The Bot API only lets a bot see people it has *met* — that's Telegram's design.
 "OSINT anyone" needs a second, optional layer, and this bot has both tiers:
@@ -190,10 +185,7 @@ The Bot API only lets a bot see people it has *met* — that's Telegram's design
 2. **MTProto resolution (full power).** Connect your own Telegram account and
    the same commands resolve targets through Telegram's native API:
    real user IDs, bios, premium status, last-seen hints, profile photos,
-   **phone-number registration checks** (`/lookup +1555…`), and
-   `/scan <@channel> [limit]` pulls up to 10,000 participants of any public
-   channel/supergroup into the database — instantly cross-referenceable via
-   `/common`, `/overlap`, `/similar` and watchable via `/watch`.
+   and **phone-number registration checks** (`/lookup +1555…`).
 
 **Enabling the MTProto tier (2 minutes):**
 
@@ -209,13 +201,11 @@ The Bot API only lets a bot see people it has *met* — that's Telegram's design
 > ⚠️ **Honest warning:** automating a personal Telegram account is against
 > Telegram's Terms of Service. Light, read-only usage is the norm across the
 > OSINT/security-research community and is rarely sanctioned, but the account
-> risk is yours. Keep limits modest (`/scan` defaults to 500), and the
-> `mtproto.session` file grants full access to your account — it is
-> gitignored, and you should never copy it anywhere untrusted.
+> risk is yours. The `mtproto.session` file grants full access to your
+> account — it is gitignored, and you should never copy it anywhere untrusted.
 
 Everything resolved is upserted into the same SQLite database: a user found via
-`/lookup` today accumulates a dossier from `/scan`s and monitored chats
-tomorrow.
+`/lookup` today accumulates a dossier from monitored chats tomorrow.
 
 ## Correlation: timelines, alt accounts and the identifier graph
 
@@ -236,16 +226,13 @@ confidence — they produce leads, not verdicts.
   handles, Gravatar profile, resolved IP, plus a deliberately weak local-part
   guess for emails), so you can start from an email and reach the Telegram
   account it links to.
-- **`/graph stats`** analyses the membership graph in-chat: connected
-  components, degree hubs, betweenness brokers (graphs ≤ 400 nodes) and Louvain
-  communities (≤ 3,000). `/graph` still exports GEXF for Gephi.
 
 ## Reading public channels without an account
 
 `/posts @channel [pages]` reads `https://t.me/s/<handle>` — the HTML preview a
 browser sees — and stores up to 200 posts (20 per page). No account, no
 membership, no ToS exposure: the zero-risk half of channel coverage,
-complementing `/scan` (MTProto) and admin-side channel posts. Imported posts
+complementing admin-side channel posts. Imported posts
 are searchable with `/search`, which reports them separately from
 monitored-chat messages.
 
@@ -345,14 +332,14 @@ Optional extras:
 # theHarvester in its own venv inside the image (for /harvest)
 docker build --build-arg WITH_HARVESTER=true -t osint-bot .
 
-# one-time MTProto login (enables /lookup & /scan on arbitrary targets)
+# one-time MTProto login (enables /lookup on arbitrary targets)
 docker compose run --rm osint-bot /app/.venv/bin/python scripts/mtproto_login.py
 ```
 
 ## Governance and safety
 
-Sensitive commands (`lookup`, `scan`, `phone`, `email`, `whois` on live targets,
-`sherlock`, `aliases`, `harvest`, `investigate`, `recheck`, `graph`, `export`)
+Sensitive commands (`lookup`, `phone`, `email`, `whois` on live targets,
+`sherlock`, `aliases`, `harvest`, `investigate`, `recheck`, `export`)
 are gated:
 
 1. **Purpose.** Run `/purpose <reason>` first. It is valid for `PURPOSE_TTL_HOURS`
@@ -380,7 +367,7 @@ delete those yourself.
 
 ## Long-running work and investigations
 
-- **Background jobs.** `/scan`, `/sherlock`, `/harvest`, `/investigate` and the
+- **Background jobs.** `/sherlock`, `/harvest`, `/investigate` and the
   first `/recheck` sweep queue as jobs. `/jobs` lists yours, `/cancel <id>` stops one.
   At most two run at once. The queue lives in memory, so a restart drops queued
   jobs, though results already delivered stay in chat.
@@ -400,8 +387,6 @@ delete those yourself.
   (RDAP registrar/nameservers, MX provider, Shodan ports/CVEs, Wayback capture,
   SPF/DMARC, Gravatar/GitHub) are diffed every `RECHECK_HOURS` and changes are
   posted to the chat where the watch was added.
-- **`/graph`** exports users, chats and memberships as GEXF for Gephi;
-  `/graph stats` analyses the same graph in-chat.
 
 Read-only lookups are cached in memory (1 hour for most, 15 minutes for urlscan,
 1 day for BIN). All outbound HTTP shares one connection pool with per-host
@@ -499,8 +484,8 @@ Its REST API can then be wired to a future `/sf` command the same way
 
 A stdlib `unittest` suite covers the DB layer, resolver, intel
 queries, digest builder, module wiring, media/exif parsing, public-post
-parsing, similarity scoring, entity graph, erasure, timelines, infrastructure
-diffs and graph analytics:
+parsing, similarity scoring, entity graph, erasure, timelines and
+infrastructure diffs:
 
 ```bash
 .venv/bin/python -m unittest discover
@@ -518,7 +503,7 @@ Telegram updates ──> CollectorMiddleware (runs for EVERY update)
                       ▲                                   │
    Snapshot loop ─────┘ (member counts, chat info drift)  ▼
                                               aiogram command handlers
-                                              /whois /chatinfo /common /overlap /watch
+                                              /whois /chatinfo /watch
 ```
 
 - **Sightings, not member lists:** the Bot API cannot enumerate a chat's members.
@@ -536,7 +521,7 @@ Telegram updates ──> CollectorMiddleware (runs for EVERY update)
 - No full member-list dumps (see sightings above).
 - Message **deletions** are not delivered to bots — edits are tracked, deletions aren't.
 - Username resolution works against the bot's own database — **except** that
-  `/lookup`, `/scan` and `/whois @anyone` resolve live via the MTProto layer
+  `/lookup` and `/whois @anyone` resolve live via the MTProto layer
   (or the shallow web-preview fallback). Bots cannot resolve arbitrary
   usernames through the Bot API alone; that's what the MTProto tier is for.
 - `chat_member` updates require the bot to be **admin** in that chat.
@@ -556,7 +541,7 @@ collectors/middleware.py passive ingest of every update
 collectors/snapshot.py   periodic member-count/chat refresh
 services/alerts.py       watch alert delivery + flood guard
 services/digest.py       /digest roll-ups + daily digest scheduling
-services/mtproto.py      user-account layer: resolve anyone, scan channels
+services/mtproto.py      user-account layer: resolve anyone
 services/lookup.py       live-lookup orchestration + HTML cards
 services/web_preview.py  zero-risk t.me public preview scraping
 services/contact_intel.py phone metadata + Gravatar/GitHub/HIBP checks
@@ -570,7 +555,6 @@ services/aliases.py      handle-permutation sweep
 services/knowledge.py    Wikipedia/Wikidata fallback with verified profile links
 services/entities.py     identifier graph: nodes, evidence-backed edges, BFS
 services/infra.py        infrastructure snapshot/diff + scheduled watch loop
-services/graph.py        membership graph: GEXF export + network analytics
 handlers/                basic, whois, chatinfo, xref, intel, lookup, contacts,
                          webintel, tools, governance, investigate, recheck, watch,
                          fallback

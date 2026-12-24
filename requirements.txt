@@ -5,4 +5,3 @@ telethon>=1.36,<2
 phonenumbers>=8.13
 pillow>=10
 sherlock-project>=0.16
-networkx>=3.2

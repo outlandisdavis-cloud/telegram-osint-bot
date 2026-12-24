@@ -400,33 +400,6 @@ class Database(OpsMixin):
             (user_id, limit),
         )
 
-    async def common_chats(self, user_a: int, user_b: int) -> list[aiosqlite.Row]:
-        return await self._fetchall(
-            """SELECT c.id, c.title, c.username, c.type,
-                      a.status AS status_a, a.last_seen AS last_seen_a,
-                      b.status AS status_b, b.last_seen AS last_seen_b
-               FROM chat_members a
-               JOIN chat_members b ON b.chat_id = a.chat_id
-               JOIN chats c ON c.id = a.chat_id
-               WHERE a.user_id = ? AND b.user_id = ?
-               ORDER BY a.last_seen DESC""",
-            (user_a, user_b),
-        )
-
-    async def overlap(self, chat_a: int, chat_b: int, limit: int = 40) -> list[aiosqlite.Row]:
-        return await self._fetchall(
-            """SELECT u.id, u.first_name, u.last_name, u.username,
-                      a.msg_count AS msgs_a, a.status AS status_a,
-                      b.msg_count AS msgs_b, b.status AS status_b
-               FROM chat_members a
-               JOIN chat_members b ON b.user_id = a.user_id
-               JOIN users u ON u.id = a.user_id
-               WHERE a.chat_id = ? AND b.chat_id = ?
-               ORDER BY (a.msg_count + b.msg_count) DESC
-               LIMIT ?""",
-            (chat_a, chat_b, limit),
-        )
-
     # --- messages ----------------------------------------------------------------
 
     async def record_message(

@@ -5,7 +5,6 @@ once via scripts/mtproto_login.py). This is what makes "OSINT anyone" possible:
 
   - resolve any public @username (users, channels, groups) to real IDs/profiles
   - check whether a phone number is registered, get the linked account
-  - read the participant list of public channels/supergroups WITHOUT joining
 
 Telegram's ToS technically disallows automating personal accounts; read-only,
 moderate usage is standard practice in the OSINT community but the ban risk
@@ -19,7 +18,6 @@ import os
 
 import config
 from db import Database
-from utils.fmt import utcnow
 
 LOG = logging.getLogger("mtproto")
 
@@ -259,41 +257,3 @@ async def store_photo(db: Database, user_id: int, data: bytes | None) -> None:
     phash = media_intel.dhash(data)
     if phash:
         await db.set_user_photo(user_id, phash)
-
-
-async def resolve_for_scan(username: str):
-    """Resolve a username to an entity suitable for participant scanning."""
-    return await _client.get_entity(username.strip().lstrip("@"))
-
-
-async def scan_participants(
-    db: Database, entity, limit: int, progress=None
-) -> tuple[int, int, list[int]]:
-    """Harvest up to `limit` participants of a channel/supergroup into the DB.
-
-    Returns (scanned, newly_seen, gone_ids) where gone_ids are members recorded
-    by an earlier scan that this scan did not see again — membership churn.
-    Works on public chats without membership; private chats require the account
-    to be a member.
-    """
-    ch_id = await ingest_chat(db, entity)
-    started = utcnow()
-    scanned = 0
-    newly_seen = 0
-    seen_ids: set[int] = set()
-    async for user in _client.iter_participants(entity, limit=limit):
-        scanned += 1
-        seen_ids.add(int(user.id))
-        if progress is not None and scanned % 250 == 0:
-            progress(scanned)
-        await ingest_user(db, user)
-        first, _prev = await db.record_sighting(ch_id, int(user.id), status="member")
-        if first:
-            newly_seen += 1
-
-    gone: list[int] = []
-    if scanned:
-        await db.record_member_count(ch_id, scanned)
-        prior = await db.chat_member_ids_before(ch_id, started)
-        gone = sorted(prior - seen_ids)
-    return scanned, newly_seen, gone
