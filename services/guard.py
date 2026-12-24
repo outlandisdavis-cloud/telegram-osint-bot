@@ -20,7 +20,7 @@ from utils.parse import normalize_identifier
 SENSITIVE = frozenset(
     {
         "lookup", "phone", "email", "whois", "sherlock", "harvest",
-        "holehe", "maigret", "investigate", "recheck", "export", "aliases",
+        "holehe", "maigret", "investigate", "recheck", "aliases", "viz", "case",
     }
 )
 

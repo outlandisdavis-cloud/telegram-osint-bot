@@ -1,18 +1,19 @@
 """One-command investigations and their saved cases: /investigate, /cases,
-/case, /pivot."""
+/case, /pivot, /viz."""
 from __future__ import annotations
 
 import json
 
 from aiogram import Router
 from aiogram.filters import Command, CommandObject
-from aiogram.types import Message
+from aiogram.types import BufferedInputFile, Message
 
 from db import Database
 from services import entities, guard
 from services.investigate import build_report, classify, diff_findings, fmt_value
 from services.jobs import Job, manager
 from services.report import case_footer, save_case
+from services.viz import empty_viz_help, format_connections, graph_for_case, render_html
 from utils.fmt import clip, esc, short_ts
 
 router = Router(name="investigate")
@@ -54,7 +55,14 @@ async def cmd_investigate(message: Message, command: CommandObject, db: Database
         case_id, edges, digest = await save_case(
             db, actor, target.value, target.kind, report, findings
         )
-        return report + case_footer(case_id, digest, edges, target.value), None
+        case_row = await db.investigation_get(case_id)
+        connections = ""
+        if case_row is not None:
+            connections = format_connections(
+                await graph_for_case(db, case_row), case_id=case_id
+            )
+        extra = f"\n\n{connections}" if connections else ""
+        return report + extra + case_footer(case_id, digest, edges, target.value), None
 
     job = manager.submit(
         message.bot, message.chat.id, actor, "investigate",
@@ -111,6 +119,10 @@ async def cmd_case(message: Message, command: CommandObject, db: Database) -> No
     if row is None or (row["actor_id"] != message.from_user.id and not row["shared"]):
         await message.answer(f"No case #{raw} of yours.")
         return
+    refusal = await guard.check(message, db, "investigate", row["target"])
+    if refusal:
+        await message.answer(refusal)
+        return
 
     body = row["report"]
     meta: list[str] = []
@@ -144,6 +156,9 @@ async def cmd_case(message: Message, command: CommandObject, db: Database) -> No
 
     if meta:
         body += "\n\n" + "\n".join(meta)
+    connections = format_connections(await graph_for_case(db, row), case_id=row["id"])
+    if connections:
+        body += "\n\n" + connections
     await message.answer(clip(body), disable_web_page_preview=True)
 
 
@@ -191,3 +206,72 @@ async def cmd_pivot(message: Message, command: CommandObject, db: Database) -> N
         "\n<i>Confidence is the evidence weight of the link, not proof of identity.</i>"
     )
     await message.answer(clip("\n".join(lines)), disable_web_page_preview=True)
+
+
+VIZ_USAGE = (
+    "🕸 <b>Usage</b>: /viz &lt;case id | target&gt;\n"
+    "Sends a self-contained HTML diagram of a case's investigation links. "
+    "Open it on a phone or PC. Group memberships are never drawn."
+)
+
+
+@router.message(Command("viz"))
+async def cmd_viz(message: Message, command: CommandObject, db: Database) -> None:
+    if message.from_user is None:
+        return
+    raw = (command.args or "").strip()
+    if not raw:
+        await message.answer(VIZ_USAGE)
+        return
+
+    case_row = None
+    target_label = raw
+    refusal = None
+    if raw.isdigit():
+        case_row = await db.investigation_get(int(raw))
+        if case_row is None or (
+            case_row["actor_id"] != message.from_user.id and not case_row["shared"]
+        ):
+            await message.answer(f"No case #{raw} of yours.")
+            return
+        target_label = case_row["target"]
+        refusal = await guard.check(message, db, "viz", case_row["target"])
+    else:
+        target = classify(raw)
+        if target is None:
+            await message.answer(VIZ_USAGE)
+            return
+        target_label = target.value
+        refusal = await guard.check(message, db, "viz", target.value)
+        cases = await db.investigations_for_target(target.value)
+        owned = [
+            row for row in cases
+            if row["actor_id"] == message.from_user.id or row["shared"]
+        ]
+        if owned:
+            case_row = await db.investigation_get(owned[0]["id"])
+    if refusal:
+        await message.answer(refusal)
+        return
+
+    if case_row is None:
+        await message.answer(empty_viz_help(target_label))
+        return
+
+    data = await graph_for_case(db, case_row)
+    if data["root"] is None or len(data.get("edges") or []) == 0:
+        await message.answer(empty_viz_help(case_row["target"]))
+        return
+
+    html = render_html(
+        data,
+        title=f"Connections · {case_row['kind']} {case_row['target']}",
+        case_id=case_row["id"],
+    )
+    await message.answer_document(
+        BufferedInputFile(html.encode("utf-8"), filename=f"case-{case_row['id']}-viz.html"),
+        caption=(
+            f"🕸 Case #{case_row['id']} · {esc(case_row['kind'])} "
+            f"<code>{esc(case_row['target'])}</code>. Open the HTML file to see the diagram."
+        ),
+    )

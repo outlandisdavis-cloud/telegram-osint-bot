@@ -1,4 +1,4 @@
-"""Scheduled data retention: purge old message text and old audit rows."""
+"""Scheduled data retention: purge old audit rows."""
 from __future__ import annotations
 
 import asyncio
@@ -13,11 +13,10 @@ INTERVAL_SECONDS = 6 * 3600
 
 
 async def run_once(db: Database) -> tuple[int, int]:
-    messages = await db.purge_messages(config.RETENTION_DAYS) if config.RETENTION_DAYS else 0
     audit = await db.audit_purge(config.AUDIT_RETENTION_DAYS)
-    if messages or audit:
-        LOG.info("retention: purged %d message(s), %d audit row(s)", messages, audit)
-    return messages, audit
+    if audit:
+        LOG.info("retention: purged %d audit row(s)", audit)
+    return 0, audit
 
 
 async def run_retention_loop(db: Database) -> None:

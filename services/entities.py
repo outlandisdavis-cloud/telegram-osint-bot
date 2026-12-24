@@ -74,66 +74,77 @@ async def record_findings(db: Database, kind: str, value: str, findings: dict) -
     user_id = findings.get("telegram_user")
     if isinstance(user_id, int):
         edges += await link(
-            db, kind, value, "user", str(user_id), "telegram_account", confidence=0.9
+            db, kind, value, "user", str(user_id), "telegram_account",
+            evidence="telegram", confidence=0.9,
         )
     elif isinstance(user_id, str) and user_id.isdigit():
         edges += await link(
-            db, kind, value, "user", user_id, "telegram_account", confidence=0.9
+            db, kind, value, "user", user_id, "telegram_account",
+            evidence="telegram", confidence=0.9,
         )
 
     for login in (findings.get("github") or [])[:5]:
         edges += await link(
-            db, kind, value, "handle", str(login), "github_account", confidence=0.7
+            db, kind, value, "handle", str(login), "github_account",
+            evidence="github", confidence=0.7,
         )
 
     if findings.get("gravatar"):
         edges += await link(
-            db, kind, value, "url", str(findings["gravatar"]), "gravatar_profile", confidence=0.6
+            db, kind, value, "url", str(findings["gravatar"]), "gravatar_profile",
+            evidence="gravatar", confidence=0.6,
         )
 
     if findings.get("resolved_ip"):
         edges += await link(
-            db, kind, value, "ip", str(findings["resolved_ip"]), "resolves_to", confidence=0.9
+            db, kind, value, "ip", str(findings["resolved_ip"]), "resolves_to",
+            evidence="dns", confidence=0.9,
         )
 
     if kind == "email":
         local = normalize("email", value).split("@")[0]
         if local.isalnum() and len(local) >= 4:
             edges += await link(
-                db, kind, value, "handle", local, "handle_guess", confidence=0.3
+                db, kind, value, "handle", local, "handle_guess",
+                evidence="local-part guess", confidence=0.3,
             )
 
     if findings.get("github_profile"):
         edges += await link(
             db, kind, value, "handle", str(findings["github_profile"]),
-            "github_account", confidence=0.7,
+            "github_account", evidence="github", confidence=0.7,
         )
 
     for item in (findings.get("profiles") or [])[:20]:
         url = item.get("url") if isinstance(item, dict) else str(item)
         if url:
             edges += await link(
-                db, kind, value, "url", url, "claimed_profile", confidence=0.5
+                db, kind, value, "url", url, "claimed_profile",
+                evidence="sherlock/maigret", confidence=0.5,
             )
 
     for site in (findings.get("holehe") or [])[:20]:
         edges += await link(
-            db, kind, value, "handle", str(site), "registered_on", confidence=0.55
+            db, kind, value, "handle", str(site), "registered_on",
+            evidence="holehe", confidence=0.55,
         )
 
     for email in (findings.get("emails") or [])[:5]:
         edges += await link(
-            db, kind, value, "email", str(email), "extracted_email", confidence=0.45
+            db, kind, value, "email", str(email), "extracted_email",
+            evidence="maigret extraction", confidence=0.45,
         )
 
     for handle in (findings.get("linked_handles") or [])[:8]:
         edges += await link(
-            db, kind, value, "handle", str(handle), "linked_handle", confidence=0.4
+            db, kind, value, "handle", str(handle), "linked_handle",
+            evidence="maigret extraction", confidence=0.4,
         )
 
     for handle in (findings.get("aliases") or [])[:8]:
         edges += await link(
-            db, kind, value, "handle", str(handle), "alias_variant", confidence=0.35
+            db, kind, value, "handle", str(handle), "alias_variant",
+            evidence="aliases", confidence=0.35,
         )
     return edges
 

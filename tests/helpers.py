@@ -5,7 +5,6 @@ Env vars are set BEFORE any project import so config.py picks them up.
 import os
 
 os.environ.setdefault("BOT_TOKEN", "123456:dummy-token-for-tests")
-os.environ.setdefault("STORE_MESSAGE_TEXT", "true")
 os.environ.setdefault("ACCESS_MODE", "public")
 
 from db import Database  # noqa: E402

@@ -25,7 +25,7 @@ from services import (
     web_intel,
 )
 from services.contact_intel import check_hibp, check_hunter
-from services.lookup import db_footnote, live_lookup, user_card
+from services.lookup import live_lookup, user_card
 from services.report import assemble, format_hibp, source
 from services.tooling import ToolError
 from services.web_intel import check_abuseipdb, check_virustotal, extract_domain
@@ -588,7 +588,6 @@ async def _phone(db: Database, value: str) -> tuple[list[str], dict, list[dict],
                 findings["telegram_user"] = tg["id"]
                 keys.append(("Registered on Telegram", 0.9))
                 lines.append(user_card(tg))
-                lines.append(await db_footnote(db, tg["id"]))
     else:
         _note(sources, "Telegram", "skipped", "MTProto not connected")
         lines.append("📲 Telegram check needs the MTProto account (not connected).")

@@ -42,7 +42,7 @@ async def resolve_target(
 
     Resolution works against the bot's own database (what it has observed).
     Pass current_chat=message.chat for commands where "no args" means
-    "the chat we're standing in" (/chatinfo, /watch, /unwatch).
+    "the chat we're standing in".
     """
     if args:
         parts = args.strip().split()

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from db import Database
 from services import mtproto, web_preview
-from utils.fmt import ago, display_name, esc, row_chat_ref, user_ref
+from utils.fmt import display_name, esc, user_ref
 
 LOG = logging.getLogger("lookup")
 
@@ -90,22 +90,6 @@ def chat_card(d: dict) -> str:
     return "\n".join(lines)
 
 
-async def db_footnote(db: Database, user_id: int) -> str:
-    """What our own database already knows about this user."""
-    chats = await db.user_chats(user_id, 10)
-    if not chats:
-        return (
-            "💾 <b>DB footprint</b>: none yet — this user has not been seen "
-            "in any monitored chat so far."
-        )
-    lines = [f"💾 <b>DB footprint</b> — seen in {len(chats)} chat(s):"]
-    for c in chats:
-        lines.append(
-            f"  • {row_chat_ref(c)} — {c['msg_count']} msgs · {ago(c['last_seen'])}"
-        )
-    return "\n".join(lines)
-
-
 async def live_lookup(db: Database, username: str) -> LookupResult | None:
     """Resolve any username: MTProto if connected, else public t.me preview."""
     username = username.strip().lstrip("@")
@@ -123,8 +107,7 @@ async def live_lookup(db: Database, username: str) -> LookupResult | None:
             LOG.warning("MTProto lookup failed, falling back to web: %s", e)
         if d is not None:
             if d["type"] == "user":
-                text = user_card(d) + "\n\n" + await db_footnote(db, d["id"])
-                return LookupResult(text, d.get("photo"), "user", d["id"])
+                return LookupResult(user_card(d), d.get("photo"), "user", d["id"])
             text = chat_card(d)
             return LookupResult(text, d.get("photo"), d.get("chat_type", "chat"), d["id"])
 

@@ -1,7 +1,6 @@
-"""Tests for target resolution and membership-transition descriptions."""
+"""Tests for target resolution."""
 import unittest
 
-from collectors.middleware import describe_transition
 from db import Database
 from tests.helpers import T1
 from utils.resolve import resolve_target
@@ -60,21 +59,6 @@ class ResolveTarget(unittest.IsolatedAsyncioTestCase):
 
         # no args + private chat -> nothing to resolve
         self.assertIsNone(await resolve_target(self.db, None, None))
-
-
-class DescribeTransition(unittest.TestCase):
-    def test_known_transitions(self) -> None:
-        self.assertEqual(describe_transition(None, "member"), "joined (first time seen here)")
-        self.assertEqual(describe_transition("left", "member"), "joined")
-        self.assertEqual(describe_transition("member", "kicked"), "was removed")
-        self.assertEqual(describe_transition("kicked", "left"), "was unbanned")
-
-    def test_same_status_and_unknown(self) -> None:
-        self.assertIn(
-            "updated their membership", describe_transition("member", "member")
-        )
-        text = describe_transition("member", "restricted")
-        self.assertIn("restricted", text)
 
 
 if __name__ == "__main__":

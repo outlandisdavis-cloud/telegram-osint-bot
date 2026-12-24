@@ -4,13 +4,13 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+import tests.helpers  # noqa: F401
 import config
 from db import Database
 from services import guard
 from services.audit import command_of
 from services.guard import valid_purpose
 from services.retention import run_once
-from tests.helpers import GROUP_ID, T1, T2, make_fixture_db
 from utils.parse import normalize_identifier
 
 
@@ -117,42 +117,15 @@ class AuditTrail(unittest.IsolatedAsyncioTestCase):
 
 
 class Retention(unittest.IsolatedAsyncioTestCase):
-    async def test_old_messages_are_purged_and_fts_follows(self) -> None:
-        db = await make_fixture_db()
+    async def test_old_audit_rows_are_purged(self) -> None:
+        db = Database(":memory:")
         self.addAsyncCleanup(db.close)
-        await db.record_message(GROUP_ID, 99, 1, _ago(400), "ancient secret phrase")
-        self.assertEqual(len(await db.search_messages("ancient secret")), 1)
-
-        messages, _audit = await run_once(db)
-        self.assertGreaterEqual(messages, 1)
-        self.assertEqual(await db.search_messages("ancient secret"), [])
-        # recent fixture messages survive
-        self.assertEqual(len(await db.search_messages("bitcoin")), 1)
-
-
-class FullTextSearch(unittest.IsolatedAsyncioTestCase):
-    async def test_prefix_and_updates(self) -> None:
-        db = await make_fixture_db()
-        self.addAsyncCleanup(db.close)
-        self.assertEqual(len(await db.search_messages("bitc")), 1)  # prefix match
-        await db.mark_edited(GROUP_ID, 11, T2, "now about ethereum")
-        self.assertEqual(await db.search_messages("bitcoin"), [])
-        self.assertEqual(len(await db.search_messages("ethereum")), 1)
-
-    async def test_hostile_input_is_safe(self) -> None:
-        db = await make_fixture_db()
-        self.addAsyncCleanup(db.close)
-        self.assertEqual(await db.search_messages('" OR 1=1 --'), [])
-        self.assertEqual(await db.search_messages("%%%"), [])
-
-
-class MemberCountChanges(unittest.IsolatedAsyncioTestCase):
-    async def test_single_query_matches_fixture(self) -> None:
-        db = await make_fixture_db()
-        self.addAsyncCleanup(db.close)
-        rows = await db.member_count_changes(T1)
-        self.assertEqual(len(rows), 1)
-        self.assertEqual((rows[0]["oldest"], rows[0]["newest"]), (42, 45))
+        await db.init()
+        await db.audit_add(7, "whois", "@durov", "checking a contact")
+        await db._conn.execute("UPDATE audit_log SET ts = ?", (_ago(400),))
+        _messages, audit = await run_once(db)
+        self.assertEqual(audit, 1)
+        self.assertEqual(await db.audit_recent(7, 5), [])
 
 
 if __name__ == "__main__":

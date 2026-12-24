@@ -45,26 +45,6 @@ class UsersAndNames(unittest.IsolatedAsyncioTestCase):
 
 
 class Sightings(unittest.IsolatedAsyncioTestCase):
-    async def test_sighting_lifecycle_and_revive(self) -> None:
-        db = Database(":memory:")
-        self.addAsyncCleanup(db.close)
-        await db.init()
-        await db.upsert_chat(GROUP_ID, "supergroup", title="G", now=T1)
-
-        first, prev = await db.record_sighting(GROUP_ID, 1, now=T1)
-        self.assertTrue(first)
-        self.assertIsNone(prev)
-
-        first, prev = await db.record_sighting(GROUP_ID, 1, now=T2)
-        self.assertFalse(first)
-        self.assertEqual(prev, "member")
-
-        await db.record_sighting(GROUP_ID, 1, status="kicked", now=T2)
-        first, prev = await db.record_sighting(GROUP_ID, 1, revive=True, now=T2)
-        self.assertEqual(prev, "kicked")
-        chats = await db.user_chats(1)
-        self.assertEqual(chats[0]["status"], "member")  # revived by posting
-
     async def test_chat_rename_detection(self) -> None:
         db = Database(":memory:")
         self.addAsyncCleanup(db.close)
@@ -87,64 +67,14 @@ class Sightings(unittest.IsolatedAsyncioTestCase):
         )
 
 
-class CrossReference(unittest.IsolatedAsyncioTestCase):
-    async def test_member_counts(self) -> None:
+class ExistingDatabase(unittest.IsolatedAsyncioTestCase):
+    async def test_legacy_group_tables_still_open(self) -> None:
         db = await make_fixture_db()
         self.addAsyncCleanup(db.close)
-
-        # fixture already recorded 42 -> 45, so the next call sees 45 as prev
-        self.assertEqual(await db.record_member_count(GROUP_ID, 50, now="2026-12-02T09:00:00+00:00"), 45)
-        self.assertEqual(await db.record_member_count(GROUP_ID, 55, now="2026-12-02T12:00:00+00:00"), 50)
-        self.assertEqual(len(await db.member_count_history(GROUP_ID, 10)), 4)
-
-
-class Watches(unittest.IsolatedAsyncioTestCase):
-    async def test_watch_add_remove_and_destination_drop(self) -> None:
-        db = Database(":memory:")
-        self.addAsyncCleanup(db.close)
-        await db.init()
-        await db.upsert_user(2, first_name="Bob", username="bob", now=T1)
-        await db.upsert_chat(GROUP_ID, "supergroup", title="G", now=T1)
-
-        self.assertTrue(await db.watch_add(1, 999, "user", 2))
-        self.assertFalse(await db.watch_add(1, 999, "user", 2))  # idempotent
-        self.assertTrue(await db.watch_add(1, 999, "chat", GROUP_ID))
-
-        rows = await db.watches_for_user(2)
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["chat_id"], 999)
-
-        lst = await db.watch_list(1)
-        self.assertEqual(len(lst), 2)
-        kinds = {r["kind"] for r in lst}
-        self.assertEqual(kinds, {"user", "chat"})
-        bob_row = next(r for r in lst if r["kind"] == "user")
-        self.assertEqual(bob_row["t_username"], "bob")
-
-        self.assertTrue(await db.watch_remove(1, "user", 2))
-        self.assertFalse(await db.watch_remove(1, "user", 2))
-
-        await db.watch_add(5, 999, "user", 2)
-        await db.drop_watches_for_destination(999)  # owner blocked the bot
-        self.assertEqual(len(await db.watch_list(1)), 0)
-        self.assertEqual(len(await db.watch_list(5)), 0)
-
-
-class Stats(unittest.IsolatedAsyncioTestCase):
-    async def test_chat_stats_and_global_stats(self) -> None:
-        db = await make_fixture_db()
-        self.addAsyncCleanup(db.close)
-
-        st = await db.chat_stats(GROUP_ID)
-        self.assertEqual(st["msgs"], 2)
-        self.assertEqual(st["seen"], 3)
-
-        g = await db.stats()
-        self.assertEqual(g["users"], 3)
-        self.assertEqual(g["groups"], 1)
-        self.assertEqual(g["channels"], 1)
-        self.assertEqual(g["messages"], 2)
-        self.assertEqual(g["sightings"], 5)  # 3 group + 2 channel
+        row = await db.get_user(1)
+        self.assertEqual(row["username"], "anna")
+        chat = await db.get_chat(GROUP_ID)
+        self.assertEqual(chat["title"], "Test Group")
 
 
 if __name__ == "__main__":

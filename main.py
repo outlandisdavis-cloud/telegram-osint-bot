@@ -2,11 +2,10 @@
 
 Wiring:
   1. config, logging (console + rotating file), database
-  2. update-level collector middleware (passive ingest of everything observed)
-  3. audit middleware (every operator command is logged before it runs)
-  4. command routers with admin-only access control
-  5. background loops: snapshots, digests, retention, re-checks
-  6. long polling with the update types the collector needs
+  2. audit middleware (every operator command is logged before it runs)
+  3. command routers with admin-only access control
+  4. background loops: audit retention, re-checks
+  5. long polling for operator commands
 """
 from __future__ import annotations
 
@@ -21,30 +20,20 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
 import config
-from collectors.middleware import CollectorMiddleware
-from collectors.snapshot import run_snapshot_loop
 from db import Database
 from handlers import apply_access_control, routers
 from handlers.registry import menu as command_menu
 from services import httpc, mtproto
-from services.alerts import AlertService
 from services.audit import AuditMiddleware
-from services.digest import run_digest_loop
 from services.infra import run_infra_loop
 from services.recheck import run_recheck_loop
 from services.retention import run_retention_loop
 
 LOG = logging.getLogger("main")
 
-# Without this explicit list Telegram would not deliver chat_member
-# (join/leave/ban/admin) updates, which the collector depends on.
 ALLOWED_UPDATES = [
     "message",
     "edited_message",
-    "channel_post",
-    "edited_channel_post",
-    "chat_member",
-    "my_chat_member",
 ]
 
 COMMANDS = command_menu()
@@ -80,16 +69,13 @@ async def main() -> None:
 
     db = Database(config.DB_PATH)
     await db.init()
-    alerts = AlertService(bot, db)
 
     # Handlers get the DB injected by parameter name (dp["db"]).
     dp["db"] = db
 
-    # MTProto layer (optional): live lookups of arbitrary targets.
+    # MTProto layer (optional): live lookups of named targets.
     await mtproto.start()
 
-    # Passive collection runs for EVERY update, before any handler.
-    dp.update.outer_middleware(CollectorMiddleware(db, alerts))
     # Every operator command is written to the audit log before it runs.
     dp.message.outer_middleware(AuditMiddleware(db))
 
@@ -103,16 +89,13 @@ async def main() -> None:
         LOG.warning("could not set bot command menu: %s", e)
 
     background = (
-        asyncio.create_task(run_snapshot_loop(bot, db, alerts)),
-        asyncio.create_task(run_digest_loop(bot, db)),
         asyncio.create_task(run_retention_loop(db)),
         asyncio.create_task(run_recheck_loop(bot, db)),
         asyncio.create_task(run_infra_loop(bot, db)),
     )
 
     LOG.info(
-        "Bot up (access mode: %s). Add it to the chats you monitor — as ADMIN, "
-        "with privacy mode disabled — to start collecting.",
+        "Bot up (access mode: %s). Name a target with /investigate, /lookup, or /whois.",
         config.ACCESS_MODE,
     )
     try:

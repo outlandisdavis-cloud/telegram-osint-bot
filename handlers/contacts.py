@@ -19,7 +19,7 @@ from services.contact_intel import (
     valid_email,
 )
 from services.investigate import collect_email
-from services.lookup import db_footnote, user_card
+from services.lookup import user_card
 from services.report import assemble, case_footer, save_case
 from utils.fmt import clip, esc
 from utils.parse import parse_lookup_arg
@@ -112,8 +112,6 @@ async def cmd_phone(message: Message, command: CommandObject, db: Database) -> N
                 lines.append("📲 <b>Telegram: REGISTERED</b>")
                 lines.append("")
                 lines.append(user_card(tg))
-                lines.append("")
-                lines.append(await db_footnote(db, tg["id"]))
             else:
                 lines.append("📲 Telegram: <b>not registered</b> (or hidden from contact imports)")
     else:
