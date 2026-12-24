@@ -144,5 +144,8 @@ def case_footer(case_id: int, digest: str, edges: int, target: str) -> str:
     footer = f"\n\n💾 Saved as case #{case_id} · sha256 <code>{digest[:16]}…</code>"
     if edges:
         footer += f" · 🕸 {edges} graph link(s)"
-    footer += f"\n/case {case_id} reopens it · /pivot {esc(target)} walks its links."
+    footer += (
+        f"\n/case {case_id} reopens it · /pivot {esc(target)} walks its links"
+        f" · /viz {case_id} draws them."
+    )
     return footer

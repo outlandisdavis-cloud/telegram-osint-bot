@@ -14,10 +14,6 @@ LOG_DIR: str = os.path.join(ROOT, "logs")
 LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO").strip().upper()
 ACCESS_MODE: str = os.getenv("ACCESS_MODE", "private").strip().lower()
 
-# Maximum stored characters of any message's text/caption.
-TEXT_SNIPPET_LIMIT: int = 512
-
-
 def _parse_ids(raw: str) -> set[int]:
     out: set[int] = set()
     for part in raw.replace(" ", "").split(","):
@@ -29,23 +25,12 @@ def _parse_ids(raw: str) -> set[int]:
 ADMIN_IDS: set[int] = _parse_ids(os.getenv("ADMIN_IDS", ""))
 
 
-def _parse_bool(raw: str | None, default: bool) -> bool:
-    if raw is None or not raw.strip():
-        return default
-    return raw.strip().lower() in ("1", "true", "yes", "on")
-
-
-STORE_MESSAGE_TEXT: bool = _parse_bool(os.getenv("STORE_MESSAGE_TEXT"), True)
-
-
 def _parse_int(raw: str | None, default: int) -> int:
     try:
         return int(raw) if raw else default
     except ValueError:
         return default
 
-
-SNAPSHOT_INTERVAL_MIN: int = max(1, _parse_int(os.getenv("SNAPSHOT_INTERVAL_MIN"), 30))
 
 # --- MTProto (user-account) layer: live lookups of arbitrary targets -----------
 
@@ -63,8 +48,6 @@ SESSION_FILE: str = f"{SESSION_BASE}.session"
 
 # --- governance & retention -------------------------------------------------------
 
-# Days to keep stored message text (0 = keep forever). Audit log has its own window.
-RETENTION_DAYS: int = max(0, _parse_int(os.getenv("RETENTION_DAYS"), 90))
 AUDIT_RETENTION_DAYS: int = max(30, _parse_int(os.getenv("AUDIT_RETENTION_DAYS"), 365))
 # Hours a /purpose statement stays valid before sensitive commands ask again.
 PURPOSE_TTL_HOURS: int = max(1, _parse_int(os.getenv("PURPOSE_TTL_HOURS"), 8))
@@ -153,14 +136,6 @@ OPTIONAL_API_KEYS: tuple[dict, ...] = (
     },
 )
 
-# Optional daily digest: hour (UTC, 0-23) at which a 24h roll-up is delivered
-# to each ADMIN_IDS user in PM. Empty or invalid = disabled.
-DIGEST_HOUR_RAW: str = os.getenv("DIGEST_DAILY_HOUR", "").strip()
-DIGEST_DAILY_HOUR: int | None = None
-if DIGEST_HOUR_RAW.lstrip("-").isdigit():
-    DIGEST_DAILY_HOUR = int(DIGEST_HOUR_RAW)
-
-
 def validate() -> list[str]:
     """Return a list of configuration problems (empty means all good)."""
     problems: list[str] = []
@@ -176,15 +151,6 @@ def validate() -> list[str]:
             "ACCESS_MODE=private but ADMIN_IDS is empty — nobody will be able to "
             "use commands. Temporarily set ACCESS_MODE=public, send /id to the "
             "bot, then fill ADMIN_IDS and switch back."
-        )
-    if DIGEST_HOUR_RAW and (
-        DIGEST_DAILY_HOUR is None or not (0 <= DIGEST_DAILY_HOUR <= 23)
-    ):
-        problems.append("DIGEST_DAILY_HOUR must be an hour 0-23 (or empty to disable).")
-    if DIGEST_DAILY_HOUR is not None and not ADMIN_IDS:
-        problems.append(
-            "DIGEST_DAILY_HOUR is set but ADMIN_IDS is empty — the daily digest "
-            "has nowhere to be delivered."
         )
     if bool(TG_API_ID_RAW) != bool(TG_API_HASH):
         problems.append("TG_API_ID and TG_API_HASH must be set together (or left empty).")

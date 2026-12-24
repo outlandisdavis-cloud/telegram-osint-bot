@@ -9,23 +9,17 @@ import tests.helpers  # noqa: F401  (sets env before project imports)
 
 class Imports(unittest.TestCase):
     def test_all_modules_import(self) -> None:
-        import collectors.middleware
-        import collectors.snapshot
         import config
         import db
         import handlers
         import main
-        import services.alerts
-        import services.digest
+        import services.viz
         import utils.resolve
 
-        self.assertIsNotNone(collectors.middleware.CollectorMiddleware)
-        self.assertIsNotNone(collectors.snapshot.run_snapshot_loop)
         self.assertIsNotNone(config.BOT_TOKEN)
         self.assertIsNotNone(handlers.routers)
         self.assertIsNotNone(main.main)
-        self.assertIsNotNone(services.digest.build_digest)
-        self.assertIsNotNone(services.digest.run_digest_loop)
+        self.assertIsNotNone(services.viz.render_html)
         self.assertIsNotNone(utils.resolve.resolve_target)
         self.assertIsNotNone(db.Database)
 
@@ -33,7 +27,7 @@ class Imports(unittest.TestCase):
         from handlers import apply_access_control, routers
 
         apply_access_control()  # must not raise in either access mode
-        self.assertEqual(len(routers), 14)
+        self.assertEqual(len(routers), 11)
 
         # fallback router must be last (catch-all), basic first
         self.assertEqual(routers[-1].name, "fallback")
@@ -43,9 +37,9 @@ class Imports(unittest.TestCase):
         self.assertEqual(
             names,
             {
-                "basic", "whois", "chatinfo", "xref", "intel",
+                "basic", "whois", "intel",
                 "lookup", "contacts", "webintel", "tools", "governance", "investigate",
-                "recheck", "watch", "fallback",
+                "recheck", "fallback",
             },
         )
 
@@ -54,25 +48,10 @@ class Imports(unittest.TestCase):
 
         commands = {c.command for c in COMMANDS}
         for expected in (
-            "similar", "connectors", "search", "active", "digest", "export",
-            "lookup", "phone", "email", "ip", "domain", "btc", "eth",
-            "bin", "ddg", "keys", "sherlock", "harvest",
+            "search", "lookup", "phone", "email", "ip", "domain", "btc", "eth",
+            "bin", "ddg", "keys", "sherlock", "harvest", "viz", "investigate",
         ):
             self.assertIn(expected, commands)
-
-    def test_digest_config_defaults(self) -> None:
-        import config
-
-        # tests run without DIGEST_DAILY_HOUR -> scheduling disabled
-        self.assertIsNone(config.DIGEST_DAILY_HOUR)
-        self.assertTrue(config.STORE_MESSAGE_TEXT)  # set by tests.helpers
-
-    def test_config_validate_flags_bad_digest_hour(self) -> None:
-        import config
-
-        problems = config.validate()
-        digest_problems = [p for p in problems if "DIGEST" in p]
-        self.assertEqual(digest_problems, [])  # unset hour must be fine
 
     def test_optional_api_keys_catalog_is_consistent(self) -> None:
         import config

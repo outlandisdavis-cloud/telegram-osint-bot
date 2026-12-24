@@ -9,7 +9,7 @@ from aiogram.types import BufferedInputFile, Message
 
 from db import Database
 from services import guard, mtproto
-from services.lookup import db_footnote, live_lookup, user_card
+from services.lookup import live_lookup, user_card
 from utils.fmt import esc
 from utils.parse import explain_lookup_input, parse_lookup_arg
 
@@ -85,7 +85,7 @@ async def cmd_lookup(message: Message, command: CommandObject, db: Database) -> 
             return
         await _send_card(
             message,
-            user_card(d) + "\n\n" + await db_footnote(db, d["id"]),
+            user_card(d),
             d.get("photo"),
         )
         return

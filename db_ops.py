@@ -645,7 +645,7 @@ class OpsMixin:
     # --- dossier timeline ----------------------------------------------------------------
 
     async def user_timeline(self, user_id: int, limit: int = 60) -> list[dict]:
-        """Chronological merge of names, sightings, posts and cases for one user."""
+        """Chronological merge of names and saved cases for one user."""
         events: list[dict] = []
         for r in await self._fetchall(
             "SELECT ts, first_name, last_name, username FROM user_names "
@@ -660,32 +660,6 @@ class OpsMixin:
                     "last": r["last_name"],
                     "username": r["username"],
                 }
-            )
-        for r in await self._fetchall(
-            """SELECT m.first_seen AS ts, m.status, m.last_seen,
-                      c.id AS chat_id, c.title, c.username
-               FROM chat_members m JOIN chats c ON c.id = m.chat_id
-               WHERE m.user_id = ? ORDER BY m.first_seen DESC LIMIT 25""",
-            (user_id,),
-        ):
-            events.append(
-                {
-                    "ts": r["ts"],
-                    "kind": "sighting",
-                    "status": r["status"],
-                    "last_seen": r["last_seen"],
-                    "chat_id": r["chat_id"],
-                    "title": r["title"],
-                    "username": r["username"],
-                }
-            )
-        for r in await self._fetchall(
-            "SELECT ts, chat_id, text FROM messages "
-            "WHERE user_id = ? AND text IS NOT NULL ORDER BY ts DESC LIMIT 30",
-            (user_id,),
-        ):
-            events.append(
-                {"ts": r["ts"], "kind": "message", "chat_id": r["chat_id"], "text": r["text"]}
             )
 
         urow = await self._fetchone("SELECT username FROM users WHERE id = ?", (user_id,))

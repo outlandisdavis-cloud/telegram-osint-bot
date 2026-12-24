@@ -38,7 +38,11 @@ class Registry(unittest.TestCase):
         self.assertEqual([c.command for c in menu()], names)
 
     def test_removed_surveillance_commands_are_absent_from_help_and_menu(self) -> None:
-        removed = ("scan", "groups", "common", "overlap", "graph")
+        removed = (
+            "scan", "groups", "common", "overlap", "graph",
+            "similar", "watch", "unwatch", "watches", "digest", "chatinfo",
+            "connectors", "export", "active", "stats",
+        )
         registered = {name for name, _ in COMMAND_SPECS}
         menu_names = {c.command for c in menu()}
         for name in removed:
@@ -46,10 +50,17 @@ class Registry(unittest.TestCase):
             self.assertNotIn(name, menu_names, f"/{name} is still in the Telegram menu")
             self.assertNotIn(f"/{name}", HELP_TEXT, f"/{name} is still listed in /help")
             self.assertNotIn(f"/{name}", START_TEXT, f"/{name} is still listed in /start")
-        # Investigation commands that /pivot and /timeline rely on stay listed.
-        for kept in ("investigate", "case", "cases", "pivot", "timeline"):
-            self.assertIn(kept, registered)
-            self.assertIn(f"/{kept}", HELP_TEXT)
+        kept = (
+            "investigate", "case", "cases", "pivot", "timeline", "purpose",
+            "email", "holehe", "sherlock", "maigret", "aliases", "github",
+            "lookup", "whois", "phone", "ip", "domain", "dns", "eth", "btc",
+            "harvest", "ddg", "search", "sources", "keys", "jobs", "cancel",
+            "help", "start", "id", "forget", "audit", "viz",
+        )
+        for name in kept:
+            self.assertIn(name, registered, f"/{name} missing from registry")
+            self.assertIn(name, menu_names, f"/{name} missing from the Telegram menu")
+            self.assertIn(f"/{name}", HELP_TEXT, f"/{name} missing from /help")
 
 
 class Classify(unittest.TestCase):

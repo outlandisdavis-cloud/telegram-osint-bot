@@ -1,34 +1,27 @@
 # Telegram OSINT Bot
 
 A self-hosted Telegram bot (official Bot API, [aiogram 3](https://aiogram.dev)) that
-**passively collects intelligence from the chats it lives in** and lets you query it:
+is a **target-driven investigative tool**. You name a username, email, phone, IP,
+domain, wallet, or Telegram handle, and the bot looks that target up. It does not
+monitor groups or passively build profiles of the people in them.
 
-- 🔍 **User lookup** — full dossier on any user you've seen: current & historical
-  names/usernames, premium status, shared phone, every chat they were seen in with
-  activity counts, and a live membership check.
-- 📊 **Group / channel analysis** — member counts with growth history, admin list,
-  top posters, deleted accounts, recorded message volume.
-- 🔗 **Cross-reference engine** — **similarity ranking** (shared chats
-  **+ writing style + posting hours**) and **connector detection** (accounts
-  bridging the most communities).
+- 🔍 **User lookup** — `/whois` and `/lookup` resolve a named Telegram user:
+  current & historical names/usernames, premium status, and shared phone when a
+  lookup reveals it.
 - 🧬 **Alt-account detection** — perceptual fingerprints of profile photos,
   compared by Hamming distance, plus a username-variant sweep that checks
   near-handles against Telegram.
-- 🕒 **Dossiers & pivoting** — `/timeline` merges name history, sightings, posts
-  and cases; `/pivot` walks an identifier graph that investigations build as
-  they link Telegram accounts, handles, emails, IPs and wallets.
+- 🕒 **Dossiers & pivoting** — `/timeline` merges name history and cases;
+  `/pivot` walks an identifier graph that investigations build as they link
+  Telegram accounts, handles, emails, IPs and wallets. `/viz` draws those
+  investigation links as a self-contained HTML diagram.
 - 🖼 **Media intelligence** — EXIF (camera, timestamps, software, **GPS**) and a
   photo fingerprint for any photo or file you forward, matched against known
   profile photos.
 - 📥 **Public channel reading** — `/posts @channel` imports a public channel's
   latest posts from its web preview: no account, no membership, fully searchable.
-- 🔎 **Message search** — substring search over stored message text, per chat or global.
-- 🔥 **Activity leaderboard** — who posts the most across all monitored chats.
-- 📋 **Digest reports** — `/digest` on demand, plus an optional daily roll-up
-  (new users, renames, joins, member-count drift, top posters) delivered to your PM.
-- 📤 **CSV export** — users / chats / membership / messages as a file, ready for
-  Excel, Python, or graph tools like Gephi.
-- 🎯 **OSINT anyone** — live lookup of arbitrary targets outside your chats:
+- 🔎 **Post search** — `/search` looks through public channel posts imported with `/posts`.
+- 🎯 **Named-target lookup** — live lookup of a target you name:
   `/lookup @anyone` resolves any public username (or checks any phone number).
   Two tiers: a zero-risk public web-preview mode, and full MTProto resolution
   via your own account.
@@ -44,11 +37,8 @@ A self-hosted Telegram bot (official Bot API, [aiogram 3](https://aiogram.dev)) 
   Wayback Machine history, urlscan.io public scans, crypto wallet lookups,
   card-BIN issuer data and DuckDuckGo instant answers — all via keyless free
   APIs, with optional AbuseIPDB / VirusTotal / Etherscan enrichment.
-- 👁 **Monitoring & alerts** — watch any user or chat; get alerted on profile changes,
-  first sightings, joins/leaves/bans, admin changes, member-count drift, and the bot
-  losing access.
-- ↪️ **Forward trick** — forward the bot any message and it identifies the original
-  sender (even if they've never talked to you).
+- ↪️ **Forward trick** — forward the bot a message and it identifies the original
+  sender of that named message.
 
 All data lives in a local **SQLite** file. No external services, no logs leaving your machine.
 
@@ -56,15 +46,12 @@ All data lives in a local **SQLite** file. No external services, no logs leaving
 
 ## ⚠️ Read this first — ethics & legality
 
-This bot only records **what it can legitimately observe as a normal chat participant**
-(messages in chats it's in, public profile changes, membership events it's allowed to see).
-That's the same information any human member of those chats sees — but storing and
-cross-referencing it at scale is a higher-responsibility activity:
+This bot looks up **targets the operator names**. It does not join groups to watch
+members, store chat message text, or build membership graphs.
 
 - You are responsible for complying with Telegram's Terms of Service and the laws of
   your jurisdiction (data protection rules such as GDPR can apply to storing personal data).
 - Don't use it for harassment, doxxing, or mass profiling of private individuals.
-- Be transparent: in communities you don't own, disclose that a bot is logging activity.
 - Don't try to bypass Telegram's privacy controls. If a user hides their forwarding
   info, the bot reports "hidden by privacy settings" and that's the end of it.
 
@@ -78,8 +65,8 @@ Requirements: **Python 3.10+**.
 
 1. Open [@BotFather](https://t.me/BotFather) on Telegram → `/newbot` → follow prompts →
    you get a **token** like `1234567:AA...`.
-2. **Disable privacy mode** (crucial — otherwise the bot only sees commands, not group
-   messages): @BotFather → `/setprivacy` → select your bot → **Disable**.
+2. Message the bot in private chat. Group admin rights and privacy-mode changes are
+   not required: the bot does not collect group traffic.
 
 ### 2. Configure
 
@@ -95,9 +82,6 @@ Edit `.env`:
 | `ADMIN_IDS` | Comma-separated numeric Telegram user IDs allowed to use commands |
 | `ACCESS_MODE` | `private` (only ADMIN_IDS) or `public` (anyone) — default `private` |
 | `DB_PATH` | SQLite file — default `osint.db` |
-| `STORE_MESSAGE_TEXT` | Keep a truncated copy of message text (powers edit-diffing) |
-| `SNAPSHOT_INTERVAL_MIN` | Member-count refresh cadence — default 30 |
-| `DIGEST_DAILY_HOUR` | Optional: hour (UTC, 0-23) for a daily 24h digest to each admin's PM — empty = disabled |
 | `WIKI_USER_AGENT` | User-Agent for the Wikipedia/Wikidata fallback; Wikimedia rejects requesters with no contactable URL — put your own |
 
 > **Chicken-and-egg on your own ID:** start with `ACCESS_MODE=public`, message the bot
@@ -113,17 +97,11 @@ pip install -r requirements.txt
 python main.py
 ```
 
-### 4. Start collecting
+### 4. Investigate a named target
 
-- **Groups:** add the bot as **admin**. Admin status is required for Telegram to
-  deliver join/leave/ban/admin updates (`chat_member`). With privacy mode disabled
-  it also sees all messages.
-- **Channels:** bots receive channel posts only as **admin** — add it as admin.
-- **PMs:** anyone can message the bot; their profile gets tracked (useful for the
-  forward-lookup flow).
-- Forward the bot a message from anyone to ingest their profile instantly.
-
-The more chats it lives in, the more powerful the cross-referencing becomes.
+Message the bot in private chat. Run `/purpose`, then `/investigate <target>` or
+another lookup command. Forward a message only when you want the original sender
+of that message identified.
 
 ---
 
@@ -131,17 +109,12 @@ The more chats it lives in, the more powerful the cross-referencing becomes.
 
 | Command | What it does |
 |---|---|
-| `/whois <@user \| id \| reply>` | Full dossier: names history, usernames history, chats seen in with activity, live membership check |
+| `/whois <@user \| id \| reply>` | Lookup of a named Telegram user: names history and stored profile fields |
 | *(forward any message)* | Identifies the original sender (works in PM) |
-| `/chatinfo <@chat \| id>` | Live member count, admins, invite link, description + stored stats, member-count history, top posters, deleted accounts. No args = current chat |
-| `/similar <user>` | Users ranked by shared chats, writing style (TF cosine) and posting hours, plus identical-photo matches — associates / possible alts |
-| `/connectors` | Accounts seen in the most distinct chats — community bridges |
-| `/search [chat] <query>` | Full-text search over stored message text (needs `STORE_MESSAGE_TEXT=true`) **and** imported public channel posts |
-| `/active [days]` | Global posting leaderboard, default 7 days |
-| `/digest [hours]` | Roll-up: new users, renames, joins, member-count drift, top posters |
-| `/export users\|chats\|members\|messages` | CSV file delivered in chat — Excel-ready (UTF-8 BOM) |
-| `/timeline <user>` | Chronological dossier: name history, first sightings, stored posts, saved cases |
+| `/search <query>` | Search public channel posts imported with `/posts` |
+| `/timeline <user>` | Chronological dossier: name history and saved cases |
 | `/pivot <target>` | Walk the identifier graph from any known identifier |
+| `/viz <case id \| target>` | Self-contained HTML diagram of a case's investigation links |
 | `/media` *(reply to a photo/file)* | EXIF (camera, times, GPS) + perceptual photo fingerprint, matched against known profile photos |
 | `/posts <@channel> [pages]` | Import a public channel's latest posts (t.me web preview, no account) |
 | `/aliases <username>` | Near-variants of a handle, checked against Telegram previews |
@@ -158,18 +131,7 @@ The more chats it lives in, the more powerful the cross-referencing becomes.
 | `/eth <0x-address>` | Balance + outgoing tx count via public RPC; first/last activity via Etherscan (`ETHERSCAN_API_KEY`). BTC/ETH also show USD value via CoinGecko |
 | `/bin <6-8 digits>` | Card issuer bank, scheme, country (binlist.net, keyless) |
 | `/ddg <query>` | DuckDuckGo instant answers, with a Wikipedia/Wikidata fallback (summary + verified official profile links) |
-| `/watch <target>` | Watch a user or chat; alerts go to the chat where you ran the command (run it in PM for DM alerts) |
-| `/unwatch <target>` | Stop watching |
-| `/watches` | List your watches |
 | `/id` | Chat / replied-user / your IDs |
-| `/stats` | Everything collected so far |
-
-**Watch triggers:**
-
-- *User:* name/@username change, first sighting in a monitored chat,
-  join/leave/ban/admin transitions in monitored chats.
-- *Chat:* member-count changes (per snapshot interval), title/@username change,
-  admins added/removed, bot losing access.
 
 ---
 
@@ -204,28 +166,24 @@ The Bot API only lets a bot see people it has *met* — that's Telegram's design
 > risk is yours. The `mtproto.session` file grants full access to your
 > account — it is gitignored, and you should never copy it anywhere untrusted.
 
-Everything resolved is upserted into the same SQLite database: a user found via
-`/lookup` today accumulates a dossier from monitored chats tomorrow.
+Everything resolved is upserted into the same SQLite database so later
+`/whois`, `/timeline`, and `/forget` can use that named-target lookup.
 
 ## Correlation: timelines, alt accounts and the identifier graph
 
 These commands turn stored rows into leads. All of them are explicit about
 confidence — they produce leads, not verdicts.
 
-- **`/similar <user>`** blends three independent signals: Jaccard over shared
-  chats (40%), TF cosine over stored message text (40%) and overlap of posting
-  hours (20%); weights renormalise when a signal has no data. Profile photos
-  fingerprinted by `/lookup` (MTProto) or `/media` are listed separately with
-  their Hamming distance — a reused avatar is one of the strongest alt-account
-  signals there is.
-- **`/timeline <user>`** merges name/username history, first sightings per
-  chat, stored posts and saved cases into one chronology. Bare handles work,
-  and if the user is not in the database the command falls back to saved cases.
+- **`/timeline <user>`** merges name/username history and saved cases into one
+  chronology. Bare handles work, and if the user is not in the database the
+  command falls back to saved cases.
 - **`/pivot <target>`** walks the identifier graph. Every `/investigate` writes
   its findings into `entities` + `entity_edges` (Telegram account, GitHub
   handles, Gravatar profile, resolved IP, plus a deliberately weak local-part
   guess for emails), so you can start from an email and reach the Telegram
   account it links to.
+- **`/viz <case id | target>`** sends a self-contained HTML file with an inline
+  SVG of those investigation links.
 
 ## Reading public channels without an account
 
@@ -233,8 +191,7 @@ confidence — they produce leads, not verdicts.
 browser sees — and stores up to 200 posts (20 per page). No account, no
 membership, no ToS exposure: the zero-risk half of channel coverage,
 complementing admin-side channel posts. Imported posts
-are searchable with `/search`, which reports them separately from
-monitored-chat messages.
+are searchable with `/search`.
 
 ## Media intelligence (`/media`)
 
@@ -246,8 +203,8 @@ Reply to a photo or file with `/media`. Locally, using Pillow:
 - **Fingerprint** — a 64-bit dHash stored for the sender and compared with every
   known profile photo; distance ≤ 10 is surfaced as a match.
 
-Photos resolved through MTProto are fingerprinted automatically, so `/similar`
-and `/media` can connect accounts that reused an avatar.
+Photos resolved through MTProto are fingerprinted automatically, so `/media`
+can connect accounts that reused an avatar.
 
 ## Contact intelligence: phone & email
 
@@ -339,7 +296,7 @@ docker compose run --rm osint-bot /app/.venv/bin/python scripts/mtproto_login.py
 ## Governance and safety
 
 Sensitive commands (`lookup`, `phone`, `email`, `whois` on live targets,
-`sherlock`, `aliases`, `harvest`, `investigate`, `recheck`, `export`)
+`sherlock`, `aliases`, `harvest`, `investigate`, `recheck`, `case`, `viz`)
 are gated:
 
 1. **Purpose.** Run `/purpose <reason>` first. It is valid for `PURPOSE_TTL_HOURS`
@@ -353,14 +310,18 @@ Every command you send is written to the `audit_log` table before it runs,
 including refused ones. `/audit` shows your own history. Rows are kept for
 `AUDIT_RETENTION_DAYS`.
 
-Stored message text is purged after `RETENTION_DAYS` (default 90). Set it to `0`
-to keep text indefinitely.
-
 **Erasure.** `/forget <@user | id | +phone | email | domain>` deletes the
-profile, name history, sightings, messages, photo fingerprint, watches,
-re-checks, cases and graph links for that identifier and reports how many rows
-went. Irreversible — and it cannot reach copies you exported or backed up;
-delete those yourself.
+profile, name history, photo fingerprint, re-checks, cases and graph links for
+that identifier and reports how many rows went. Irreversible.
+
+Older databases may still contain group, member, message, and sighting rows
+collected before this refocus. Tables are not dropped, so those files still
+open. To erase that leftover group data, back up first and run the opt-in
+script (it asks for a typed confirmation):
+
+```bash
+python scripts/purge_group_data.py
+```
 
 **Not done:** the database is not encrypted at rest. Use full-disk encryption
 (LUKS, or FileVault/BitLocker) instead.
@@ -377,6 +338,8 @@ delete those yourself.
   targets also get GitHub, Sherlock, Maigret and alias checks; email targets
   reuse `/email` plus Holehe and HIBP, then one capped pivot round on newly
   found emails and handles. Reports open with key findings (with confidence)
+  and a Connections section built from investigation identifier links.
+  `/viz <case id>` sends a self-contained HTML diagram of those links.
   and a source-status line. `/case <id>` reopens a case and diffs the findings
   against the previous case for the same target, so repeat investigations show
   what actually changed. `/case share <id>` publishes a case to `/cases` for
@@ -484,7 +447,7 @@ Its REST API can then be wired to a future `/sf` command the same way
 
 A stdlib `unittest` suite covers the DB layer, resolver, intel
 queries, digest builder, module wiring, media/exif parsing, public-post
-parsing, similarity scoring, entity graph, erasure, timelines and
+parsing, entity graph, investigation diagrams, erasure, timelines and
 infrastructure diffs:
 
 ```bash
@@ -494,37 +457,26 @@ infrastructure diffs:
 ## How it works
 
 ```
-Telegram updates ──> CollectorMiddleware (runs for EVERY update)
-                      │  upserts users/chats, records sightings, message metadata,
-                      │  forward origins, profile-name history, fires watch alerts
+Operator command ──> purpose / audit gate
+                      │  looks up the named target
                       ▼
-                 SQLite (users, user_names, chats, chat_members, messages,
-                         chat_counts, watches)
-                      ▲                                   │
-   Snapshot loop ─────┘ (member counts, chat info drift)  ▼
-                                              aiogram command handlers
-                                              /whois /chatinfo /watch
+                 SQLite (users, cases, identifier links, audit)
+                      │
+                      ▼
+                 report + Connections + optional /viz HTML
 ```
 
-- **Sightings, not member lists:** the Bot API cannot enumerate a chat's members.
-  The bot knows everyone it has *observed* (posters, joiners, repliers, forwarded
-  senders). In an active chat this converges to the active core of the group —
-  which is usually exactly the population OSINT cares about.
-- **Profile history:** every message carries the sender's current name/username.
-  When they change, the old value is preserved with a timestamp → the classic
-  "same person, new alias" trail.
-- **Flood guard:** alerts to one destination chat are capped at 10/minute.
+- **Named targets only:** lookups store the identifier the operator asked about
+  and the investigation links that follow from it.
+- **Leftover group tables:** older databases may still hold chats, members,
+  messages, and sightings. The bot no longer writes those rows.
 
 ## Limitations (Bot API — by design)
 
-- Can't see chats the bot hasn't been added to. No scraping of arbitrary groups.
-- No full member-list dumps (see sightings above).
-- Message **deletions** are not delivered to bots — edits are tracked, deletions aren't.
-- Username resolution works against the bot's own database — **except** that
+- Username resolution works against stored lookup results — **except** that
   `/lookup` and `/whois @anyone` resolve live via the MTProto layer
   (or the shallow web-preview fallback). Bots cannot resolve arbitrary
   usernames through the Bot API alone; that's what the MTProto tier is for.
-- `chat_member` updates require the bot to be **admin** in that chat.
 
 If you later need deeper access (full member lists, arbitrary username resolution,
 deletion tracking), that's MTProto territory — a separate Telethon/Pyrogram collector
@@ -534,14 +486,11 @@ ToS and risk account bans, which is why this project sticks to the official Bot 
 ## Project layout
 
 ```
-main.py                  entry point: wiring, polling, snapshot + digest loops
+main.py                  entry point: wiring, polling, retention + re-check loops
 config.py                .env-driven configuration
 db.py                    SQLite schema + all queries
-collectors/middleware.py passive ingest of every update
-collectors/snapshot.py   periodic member-count/chat refresh
-services/alerts.py       watch alert delivery + flood guard
-services/digest.py       /digest roll-ups + daily digest scheduling
-services/mtproto.py      user-account layer: resolve anyone
+services/mtproto.py      user-account layer: resolve a named target
+services/viz.py          investigation Connections text + HTML diagram
 services/lookup.py       live-lookup orchestration + HTML cards
 services/web_preview.py  zero-risk t.me public preview scraping
 services/contact_intel.py phone metadata + Gravatar/GitHub/HIBP checks
@@ -550,15 +499,14 @@ services/httpc.py        shared session + per-host throttling, retries, health
 services/sources.py      provider health registry behind /sources
 services/media_intel.py  dHash photo fingerprints + EXIF/GPS extraction
 services/public_posts.py t.me/s public channel reader (no account)
-services/similarity.py   TF cosine + posting-hour overlap scoring
 services/aliases.py      handle-permutation sweep
 services/knowledge.py    Wikipedia/Wikidata fallback with verified profile links
 services/entities.py     identifier graph: nodes, evidence-backed edges, BFS
 services/infra.py        infrastructure snapshot/diff + scheduled watch loop
-handlers/                basic, whois, chatinfo, xref, intel, lookup, contacts,
-                         webintel, tools, governance, investigate, recheck, watch,
+handlers/                basic, whois, intel, lookup, contacts,
+                         webintel, tools, governance, investigate, recheck,
                          fallback
-scripts/                 mtproto_login.py — one-time account login
+scripts/                 mtproto_login.py, purge_group_data.py
 utils/fmt.py             HTML/time formatting helpers
 utils/parse.py           lookup argument classification
 utils/resolve.py         @username / id / reply → known target

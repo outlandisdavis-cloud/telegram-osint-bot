@@ -110,11 +110,8 @@ class EntityIngestion(unittest.IsolatedAsyncioTestCase):
         # externally discovered: the bot itself is NOT a member
         self.assertEqual(ch_row["bot_in_chat"], 0)
 
-        # a sighting against the external chat is stored for later lookup dossiers
-        first, _ = await db.record_sighting(ch_id, 42, status="member")
-        self.assertTrue(first)
-        chats = await db.user_chats(42)
-        self.assertEqual([c["id"] for c in chats], [ch_id])
+        stored = await db.get_user(42)
+        self.assertEqual(stored["username"], "ada")
 
     async def test_deleted_account_ingest(self) -> None:
         db = await make_fixture_db()

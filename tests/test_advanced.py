@@ -7,12 +7,11 @@ payloads are fixtures captured from the live endpoints (2026-12-03).
 """
 import io
 import unittest
-from collections import Counter
 
 from PIL import Image
 
 from services import aliases, entities, knowledge, media_intel, public_posts
-from services import similarity, sources
+from services import sources
 from services import web_intel as wi
 from services.infra import classify as infra_classify
 from services.infra import diff as infra_diff
@@ -111,38 +110,6 @@ class PublicPosts(unittest.TestCase):
     def test_empty_and_garbage(self) -> None:
         self.assertEqual(public_posts.parse_channel_posts("", "durov"), [])
         self.assertEqual(public_posts.parse_channel_posts("<html>404</html>", "durov"), [])
-
-
-class Similarity(unittest.TestCase):
-    def test_tokens_drop_stopwords(self) -> None:
-        self.assertEqual(similarity.tokens("the quick brown fox"), ["quick", "brown", "fox"])
-        self.assertEqual(similarity.tokens(None), [])
-
-    def test_cosine(self) -> None:
-        a = Counter({"alpha": 2, "beta": 1})
-        self.assertAlmostEqual(similarity.cosine(a, a), 1.0)
-        self.assertEqual(similarity.cosine(a, Counter({"gamma": 3})), 0.0)
-        self.assertIsNone(similarity.cosine(Counter(), a))
-
-    def test_histogram_overlap(self) -> None:
-        night = [0.0] * 24
-        night[23] = 1.0
-        self.assertAlmostEqual(similarity.histogram_overlap(night, night), 1.0)
-        day = [0.0] * 24
-        day[12] = 1.0
-        self.assertAlmostEqual(similarity.histogram_overlap(night, day), 0.0)
-
-    def test_combine_renormalizes(self) -> None:
-        full = similarity.combine(1.0, 1.0, 1.0)
-        self.assertAlmostEqual(full, 1.0)
-        partial = similarity.combine(1.0, None, None)
-        self.assertAlmostEqual(partial, 1.0)
-        mixed = similarity.combine(0.0, 1.0, None)
-        self.assertAlmostEqual(mixed, 0.5)
-
-    def test_percent(self) -> None:
-        self.assertEqual(similarity.percent(None), "—")
-        self.assertEqual(similarity.percent(0.42), "42%")
 
 
 class Aliases(unittest.TestCase):
@@ -327,19 +294,12 @@ class ErasureAndTimeline(unittest.IsolatedAsyncioTestCase):
         db = await make_fixture_db()
         self.addAsyncCleanup(db.close)
         await db.set_user_photo(1, "0f0f0f0f0f0f0f0f")
-        await db.watch_add(owner_id=9, dest_chat_id=9, kind="user", target_id=1)
-
         counts = await db.forget_user(1)
         self.assertEqual(counts["users"], 1)
         self.assertIsNone(await db.get_user(1))
         self.assertIsNone(await db.get_user_photo(1))
         self.assertEqual(await db.name_history(1), [])
-        self.assertEqual(await db.user_chats(1), [])
-        self.assertEqual(await db.watches_for_user(1), [])
         self.assertEqual(await db.user_timeline(1), [])
-        # Anna's messages are gone; Bob's survive
-        self.assertEqual(len(await db.search_messages("hello")), 0)
-        self.assertEqual(len(await db.search_messages("bitcoin")), 1)
 
     async def test_forget_identifier(self) -> None:
         db = await make_fixture_db()
@@ -358,22 +318,10 @@ class ErasureAndTimeline(unittest.IsolatedAsyncioTestCase):
         events = await db.user_timeline(1)
         kinds = {event["kind"] for event in events}
         self.assertIn("name", kinds)
-        self.assertIn("sighting", kinds)
-        self.assertIn("message", kinds)
+        self.assertNotIn("sighting", kinds)
+        self.assertNotIn("message", kinds)
         self.assertEqual(events, sorted(events, key=lambda e: e["ts"], reverse=True))
         self.assertLessEqual(len(events), 60)
-
-    async def test_recent_user_messages(self) -> None:
-        db = await make_fixture_db()
-        self.addAsyncCleanup(db.close)
-        rows = await db.recent_user_messages([1, 2], per_user=10)
-        by_user: dict[int, list] = {}
-        for row in rows:
-            by_user.setdefault(int(row["user_id"]), []).append(row["text"])
-        self.assertEqual(len(by_user[1]), 1)
-        self.assertEqual(len(by_user[2]), 1)
-        self.assertEqual(await db.recent_user_messages([]), [])
-
 
 class PublicPostsDb(unittest.IsolatedAsyncioTestCase):
     async def test_add_search_count(self) -> None:
