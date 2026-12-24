@@ -28,6 +28,7 @@ from phonenumbers import timezone as ph_timezone
 
 from services import httpc
 from services.cache import ttl
+from services.outcome import Outcome
 
 LOG = logging.getLogger("contact_intel")
 
@@ -118,17 +119,30 @@ def parse_github(data: dict) -> list[dict]:
     ]
 
 
+def password_exposed(classes: list[str]) -> bool:
+    """True when a breach leaked passwords or hashes, not merely password hints."""
+    for item in classes:
+        low = (item or "").lower()
+        if "password" in low and "hint" not in low:
+            return True
+    return False
+
+
 def parse_hibp(breaches: list) -> list[dict]:
-    """Normalize a HIBP breachedaccount response."""
+    """Normalize a HIBP breachedaccount response, oldest breach first."""
     out = []
     for b in breaches or []:
+        classes = [c for c in (b.get("DataClasses") or []) if c]
         out.append(
             {
                 "name": b.get("Name") or b.get("Title") or "?",
                 "date": (b.get("BreachDate") or "")[:10],
-                "data": ", ".join((b.get("DataClasses") or [])[:4]),
+                "data": ", ".join(classes),
+                "classes": classes,
+                "passwords": password_exposed(classes),
             }
         )
+    out.sort(key=lambda item: item["date"] or "9999-99-99")
     return out
 
 
@@ -184,10 +198,10 @@ async def fetch_github(email: str) -> list[dict] | None:
         return None
 
 
-async def fetch_hibp(email: str, api_key: str) -> list[dict] | None:
-    """Breaches containing the email. None = not checked; [] = no breaches."""
+async def check_hibp(email: str, api_key: str) -> Outcome:
+    """HIBP lookup that distinguishes no key, failure, and a real answer."""
     if not api_key:
-        return None
+        return Outcome(None, "skipped", "no key")
     url = (
         "https://haveibeenpwned.com/api/v3/breachedaccount/"
         f"{urllib.parse.quote(email)}?truncateResponse=false"
@@ -197,14 +211,20 @@ async def fetch_hibp(email: str, api_key: str) -> list[dict] | None:
         async with httpc.client(timeout=aiohttp.ClientTimeout(total=20)) as session:
             async with session.get(url, headers=headers) as resp:
                 if resp.status == 200:
-                    return parse_hibp(await resp.json())
+                    return Outcome(parse_hibp(await resp.json()), "answered")
                 if resp.status == 404:
-                    return []  # known-clean
+                    return Outcome([], "answered")  # known-clean
                 LOG.debug("hibp status %s", resp.status)
-                return None
+                return Outcome(None, "failed", f"HTTP {resp.status}")
     except Exception as e:
         LOG.debug("hibp failed: %s", e)
-        return None
+        return Outcome(None, "failed", str(e)[:80] or "network error")
+
+
+async def fetch_hibp(email: str, api_key: str) -> list[dict] | None:
+    """Breaches containing the email. None = not checked or failed; [] = no breaches."""
+    outcome = await check_hibp(email, api_key)
+    return outcome.data if outcome.answered else None
 
 
 # --- Hunter.io email verifier (optional key) -------------------------------------------
@@ -225,10 +245,10 @@ def parse_hunter(data: dict | None) -> dict | None:
     }
 
 
-async def fetch_hunter(email: str, api_key: str) -> dict | None:
-    """Deliverability verdict for an address. None = not checked/unavailable."""
+async def check_hunter(email: str, api_key: str) -> Outcome:
+    """Hunter lookup that distinguishes no key, failure, and a real answer."""
     if not api_key:
-        return None
+        return Outcome(None, "skipped", "no key")
     url = (
         "https://api.hunter.io/v2/email-verifier"
         f"?email={urllib.parse.quote(email)}&api_key={urllib.parse.quote(api_key)}"
@@ -238,11 +258,20 @@ async def fetch_hunter(email: str, api_key: str) -> dict | None:
             async with session.get(url) as resp:
                 if resp.status != 200:
                     LOG.debug("hunter status %s", resp.status)
-                    return None
-                return parse_hunter(await resp.json(content_type=None))
+                    return Outcome(None, "failed", f"HTTP {resp.status}")
+                parsed = parse_hunter(await resp.json(content_type=None))
+                if parsed is None:
+                    return Outcome(None, "failed", "unreadable response")
+                return Outcome(parsed, "answered")
     except Exception as e:
         LOG.debug("hunter failed: %s", e)
-        return None
+        return Outcome(None, "failed", str(e)[:80] or "network error")
+
+
+async def fetch_hunter(email: str, api_key: str) -> dict | None:
+    """Deliverability verdict for an address. None = not checked/unavailable."""
+    outcome = await check_hunter(email, api_key)
+    return outcome.data if outcome.answered else None
 
 
 # --- Numverify phone cross-check (optional key) -----------------------------------------

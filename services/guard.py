@@ -9,6 +9,8 @@ check() returns a refusal message, or None when the command may proceed.
 """
 from __future__ import annotations
 
+import re
+
 from aiogram.types import Message
 
 import config
@@ -23,8 +25,18 @@ SENSITIVE = frozenset(
 )
 
 
+_SLASH_COMMAND = re.compile(r"(?:^|\s)/[A-Za-z][\w]*")
+
+
 def valid_purpose(text: str) -> bool:
-    return 8 <= len((text or "").strip()) <= 200
+    cleaned = (text or "").strip()
+    if not (8 <= len(cleaned) <= 200):
+        return False
+    commands = _SLASH_COMMAND.findall(cleaned)
+    # A pasted command list is not a purpose. One incidental /command mention is fine.
+    if cleaned.startswith("/") or len(commands) >= 2:
+        return False
+    return True
 
 
 async def check(

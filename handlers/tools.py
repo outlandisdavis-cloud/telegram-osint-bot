@@ -12,6 +12,8 @@ from aiogram.types import Message
 from db import Database
 from services import aliases, guard, public_posts, tooling
 from services.jobs import Job, manager
+from services.report import case_footer, save_case
+from services.tooling import ToolError
 from services.web_intel import extract_domain
 from utils.fmt import esc, short_ts
 from utils.parse import parse_lookup_arg
@@ -68,20 +70,37 @@ async def cmd_sherlock(message: Message, command: CommandObject, db: Database) -
     async def factory(job: Job):
         started = time.monotonic()
         job.progress = "sweeping"
-        result = await tooling.run_sherlock(username, sites or None)
+        try:
+            result = await tooling.run_sherlock(username, sites or None)
+        except ToolError as e:
+            return (f"🕵️ Sherlock failed for <b>{esc(username)}</b>: {esc(str(e)[:200])}", None)
         seconds = time.monotonic() - started
         found = result["found"]
+        findings = {
+            "handle": username,
+            "sherlock": [site for site, _url in found],
+            "profiles": [{"site": site, "url": url} for site, url in found],
+        }
         if not found:
-            return (
-                f"🕵️ <b>{esc(username)}</b>: no profiles found{esc(where)} in {seconds:.0f}s.",
-                None,
+            report = (
+                f"🕵️ <b>{esc(username)}</b>: no profiles found{esc(where)} in {seconds:.0f}s."
             )
+            case_id, edges, digest = await save_case(
+                db, message.from_user.id, username, "username", report, findings
+            )
+            return report + case_footer(case_id, digest, edges, username), None
         body = "\n".join(f"{site}: {url}" for site, url in found)
         caption = (
             f"🕵️ Sherlock — <b>{esc(username)}</b>: <b>{len(found)} profile(s)</b>"
             f"{esc(where)} in {seconds:.0f}s\n"
             "⚠️ Existence checks, not verified — expect some false positives."
         )
+        if result.get("warning"):
+            caption += f"\n⚠️ {esc(result['warning'])}"
+        case_id, edges, digest = await save_case(
+            db, message.from_user.id, username, "username", caption + "\n" + body, findings
+        )
+        caption += case_footer(case_id, digest, edges, username)
         return caption, (f"sherlock-{username}.txt", body.encode("utf-8"))
 
     job = manager.submit(
@@ -274,22 +293,35 @@ async def cmd_holehe(message: Message, command: CommandObject, db: Database) -> 
     async def factory(job: Job):
         started = time.monotonic()
         job.progress = "checking registrations"
-        result = await tooling.run_holehe(email)
+        try:
+            result = await tooling.run_holehe(email)
+        except ToolError as e:
+            return (f"📧 Holehe failed for <b>{esc(email)}</b>: {esc(str(e)[:200])}", None)
         seconds = time.monotonic() - started
         sites = result["sites"]
         checked = result["checked"] or 117
+        findings = {"holehe": sites}
         if not sites:
-            return (
+            report = (
                 f"📧 <b>{esc(email)}</b>: no public registrations reported "
                 f"in {seconds:.0f}s across {checked} sites.\n"
-                "<i>No hit is not proof of absence — some sites rate-limit checks.</i>",
-                None,
+                "<i>No hit is not proof of absence — some sites rate-limit checks.</i>"
             )
+            case_id, edges, digest = await save_case(
+                db, message.from_user.id, email.lower(), "email", report, findings
+            )
+            return report + case_footer(case_id, digest, edges, email.lower()), None
         body = "\n".join(sites)
         caption = (
             f"📧 Holehe — <b>{esc(email)}</b>: <b>{len(sites)} registration hit(s)</b> "
             f"across {checked} sites in {seconds:.0f}s"
         )
+        if result.get("warning"):
+            caption += f"\n⚠️ {esc(result['warning'])}"
+        case_id, edges, digest = await save_case(
+            db, message.from_user.id, email.lower(), "email", caption + "\n" + body, findings
+        )
+        caption += case_footer(case_id, digest, edges, email.lower())
         return caption, (f"holehe-{email.replace('@', '_at_')}.txt", body.encode("utf-8"))
 
     job = manager.submit(
@@ -317,21 +349,55 @@ async def cmd_maigret(message: Message, command: CommandObject, db: Database) ->
     async def factory(job: Job):
         started = time.monotonic()
         job.progress = f"sweeping top {top_sites} sites"
-        result = await tooling.run_maigret(username, top_sites)
+        try:
+            result = await tooling.run_maigret(username, top_sites)
+        except ToolError as e:
+            return (f"🧭 Maigret failed for <b>{esc(username)}</b>: {esc(str(e)[:200])}", None)
         seconds = time.monotonic() - started
         found = result["found"]
+        leads = result.get("leads") or {}
+        findings = {
+            "handle": username,
+            "maigret": [item["site"] for item in found],
+            "profiles": found,
+            "names": leads.get("names") or [],
+            "locations": leads.get("locations") or [],
+            "linked_handles": leads.get("handles") or [],
+            "emails": leads.get("emails") or [],
+        }
+        has_leads = any(leads.get(k) for k in ("names", "locations", "handles", "emails"))
         if not found:
-            return (
+            report = (
                 f"🧭 <b>{esc(username)}</b>: no claimed profiles returned "
-                f"in {seconds:.0f}s (top {top_sites} sites).",
-                None,
+                f"in {seconds:.0f}s (top {top_sites} sites)."
             )
+            case_id, edges, digest = await save_case(
+                db, message.from_user.id, username, "username", report, findings
+            )
+            return report + case_footer(case_id, digest, edges, username), None
         body = "\n".join(f"{item['site']}: {item['url']}" for item in found)
         caption = (
             f"🧭 Maigret — <b>{esc(username)}</b>: <b>{len(found)} claimed profile(s)</b> "
             f"in {seconds:.0f}s (top {top_sites} sites)\n"
             "⚠️ Claimed profiles are leads, not proof of a common owner."
         )
+        if has_leads:
+            caption += "\n🔎 Leads extracted from profiles (unverified):"
+            if leads.get("names"):
+                caption += "\n  names: " + ", ".join(esc(n) for n in leads["names"][:6])
+            if leads.get("locations"):
+                caption += "\n  locations: " + ", ".join(esc(n) for n in leads["locations"][:6])
+            if leads.get("handles"):
+                caption += "\n  linked handles: " + ", ".join(esc(n) for n in leads["handles"][:8])
+            if leads.get("emails"):
+                caption += "\n  emails: " + ", ".join(esc(n) for n in leads["emails"][:4])
+        if result.get("warning"):
+            caption += f"\n⚠️ {esc(result['warning'])}"
+        case_id, edges, digest = await save_case(
+            db, message.from_user.id, username, "username",
+            caption + "\n" + body, findings,
+        )
+        caption += case_footer(case_id, digest, edges, username)
         return caption, (f"maigret-{username}.txt", body.encode("utf-8"))
 
     job = manager.submit(

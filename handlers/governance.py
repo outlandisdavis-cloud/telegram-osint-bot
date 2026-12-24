@@ -93,7 +93,10 @@ async def cmd_purpose(message: Message, command: CommandObject, db: Database) ->
             await message.answer("🧾 No active purpose. " + PURPOSE_USAGE)
         return
     if not valid_purpose(text):
-        await message.answer("❗ Give a real reason of 8–200 characters.\n\n" + PURPOSE_USAGE)
+        await message.answer(
+            "❗ Give a real reason of 8–200 characters. "
+            "A pasted list of slash commands is not a purpose.\n\n" + PURPOSE_USAGE
+        )
         return
     await db.set_purpose(message.from_user.id, text)
     await message.answer(

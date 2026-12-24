@@ -15,6 +15,7 @@ from aiogram.types import Message
 
 import config
 from services import dns_intel, github_intel, knowledge, prices, web_intel
+from services.web_intel import check_abuseipdb, check_virustotal
 from utils.fmt import clip, esc
 
 router = Router(name="webintel")
@@ -70,7 +71,7 @@ async def cmd_ip(message: Message, command: CommandObject) -> None:
 
     geo, abuse, shodan, shodan_full = await asyncio.gather(
         web_intel.fetch_ipwho(ip),
-        web_intel.fetch_abuseipdb(ip, config.ABUSEIPDB_API_KEY),
+        check_abuseipdb(ip, config.ABUSEIPDB_API_KEY),
         web_intel.fetch_internetdb(ip),
         web_intel.fetch_shodan_host(ip, config.SHODAN_API_KEY),
     )
@@ -126,16 +127,20 @@ async def cmd_ip(message: Message, command: CommandObject) -> None:
             if shodan_full["last_update"]:
                 lines.append(f"  🕒 last scan: {esc(shodan_full['last_update'])}")
 
-    if abuse is not None:
+    if abuse.answered and abuse.data is not None:
+        data = abuse.data
         lines.append("")
-        score = abuse["score"] or 0
+        score = data["score"] or 0
         verdict = "🟢 clean" if score < 10 else ("🟡 suspicious" if score < 50 else "🔴 abusive")
         lines.append(
             f"🛡 AbuseIPDB: <b>{verdict}</b> — confidence {score}% · "
-            f"{abuse['reports'] or 0} report(s) in 90d"
+            f"{data['reports'] or 0} report(s) in 90d"
         )
-        if abuse["is_tor"]:
+        if data["is_tor"]:
             lines.append("   🔁 Tor exit node")
+    elif abuse.status == "failed":
+        lines.append("")
+        lines.append(f"🛡 AbuseIPDB: check failed ({esc(abuse.reason or 'provider error')})")
     else:
         lines.append("")
         lines.append(
@@ -159,7 +164,7 @@ async def cmd_domain(message: Message, command: CommandObject) -> None:
     wayback, urlscan, vt, rdap, mx, auth = await asyncio.gather(
         web_intel.fetch_wayback(domain),
         web_intel.fetch_urlscan(domain),
-        web_intel.fetch_virustotal(domain, config.VIRUSTOTAL_API_KEY),
+        check_virustotal(domain, config.VIRUSTOTAL_API_KEY),
         web_intel.fetch_rdap(domain),
         web_intel.fetch_dns_mx(domain),
         web_intel.fetch_mail_auth(domain),
@@ -247,15 +252,18 @@ async def cmd_domain(message: Message, command: CommandObject) -> None:
         lines.append("🔍 urlscan.io: lookup failed or none")
 
     lines.append("")
-    if vt is not None:
-        rep = f" · reputation {vt['reputation']}" if vt["reputation"] is not None else ""
+    if vt.answered and vt.data is not None:
+        data = vt.data
+        rep = f" · reputation {data['reputation']}" if data["reputation"] is not None else ""
         verdict = (
-            "🔴 flagged" if vt["malicious"] else ("🟡 suspicious" if vt["suspicious"] else "🟢 clean")
+            "🔴 flagged" if data["malicious"] else ("🟡 suspicious" if data["suspicious"] else "🟢 clean")
         )
         lines.append(
             f"🛡 VirusTotal: <b>{verdict}</b>{rep} — "
-            f"{vt['malicious']} malicious / {vt['suspicious']} suspicious / {vt['harmless']} harmless"
+            f"{data['malicious']} malicious / {data['suspicious']} suspicious / {data['harmless']} harmless"
         )
+    elif vt.status == "failed":
+        lines.append(f"🛡 VirusTotal: check failed ({esc(vt.reason or 'provider error')})")
     else:
         lines.append(
             "🛡 VirusTotal: not enabled — free key: "

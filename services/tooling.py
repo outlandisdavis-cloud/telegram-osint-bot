@@ -109,6 +109,11 @@ async def run_sherlock(
     result = parse_sherlock(out)
     result["exit"] = code
     result["raw"] = out
+    if code != 0 and not result["found"]:
+        snippet = " ".join(out.split())[:160] or f"exit {code}"
+        raise ToolError(f"sherlock failed ({snippet})")
+    if code != 0:
+        result["warning"] = f"sherlock exited {code}; partial results shown"
     return result
 
 
@@ -204,10 +209,66 @@ async def run_holehe(email: str, timeout: float = 240.0) -> dict:
     result = parse_holehe(out)
     result["exit"] = code
     result["raw"] = out
+    if code != 0 and not result["sites"]:
+        snippet = " ".join(out.split())[:160] or f"exit {code}"
+        raise ToolError(f"holehe failed ({snippet})")
+    if code != 0:
+        result["warning"] = f"holehe exited {code}; partial results shown"
     return result
 
 
 # --- Maigret (username dossier, bounded sweep) ----------------------------------------
+
+
+_NAME_KEYS = ("fullname", "name", "full_name")
+_LOCATION_KEYS = ("location", "country", "city")
+_HANDLE_KEYS = ("username", "twitter_username", "github", "instagram", "uid")
+_EMAIL_KEYS = ("email", "mail")
+
+
+def _id_strings(value) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        text = value.strip()
+        return [text] if text else []
+    if isinstance(value, (list, tuple)):
+        out: list[str] = []
+        for item in value:
+            out.extend(_id_strings(item))
+        return out
+    text = str(value).strip()
+    return [text] if text else []
+
+
+def extract_maigret_leads(found: list[dict]) -> dict:
+    """Collect names, locations, handles and emails Maigret scraped from profiles."""
+    buckets = {"names": [], "locations": [], "handles": [], "emails": []}
+
+    def add(bucket: str, values: list[str]) -> None:
+        for value in values:
+            if value not in buckets[bucket]:
+                buckets[bucket].append(value)
+
+    for item in found:
+        ids = item.get("ids") or {}
+        if not isinstance(ids, dict):
+            continue
+        for key in _NAME_KEYS:
+            add("names", _id_strings(ids.get(key)))
+        for key in _LOCATION_KEYS:
+            add("locations", _id_strings(ids.get(key)))
+        for key in _HANDLE_KEYS:
+            add("handles", _id_strings(ids.get(key)))
+        for key in _EMAIL_KEYS:
+            add("emails", _id_strings(ids.get(key)))
+        for key, value in ids.items():
+            lowered = str(key).lower()
+            if "mail" in lowered:
+                add("emails", _id_strings(value))
+            elif lowered.endswith("username") or lowered.endswith("_id"):
+                add("handles", _id_strings(value))
+    return buckets
 
 
 def parse_maigret_report(data) -> list[dict]:
@@ -223,15 +284,16 @@ def parse_maigret_report(data) -> list[dict]:
             continue
         site = status.get("site_name") or entry.get("site", {}).get("name")
         url = status.get("url") or entry.get("url_user")
+        ids = status.get("ids") or entry.get("ids_data") or {}
         if site and url:
-            found.append({"site": site, "url": url})
+            found.append({"site": site, "url": url, "ids": ids if isinstance(ids, dict) else {}})
     return found
 
 
 async def run_maigret(
     username: str, top_sites: int = 100, timeout: float = 300.0
 ) -> dict:
-    """Run a bounded Maigret sweep. Recursion/extraction is off for speed/safety."""
+    """Run a bounded Maigret sweep with profile extraction enabled."""
     if not maigret_available():
         raise ToolError("maigret is not installed (see tools/ setup in README)")
     top_sites = max(1, min(500, int(top_sites)))
@@ -242,7 +304,6 @@ async def run_maigret(
             "--top-sites", str(top_sites),
             "--no-color",
             "--no-progressbar",
-            "--no-extracting",
             "--no-autoupdate",
             "--timeout", "10",
             "--retries", "0",
@@ -252,10 +313,24 @@ async def run_maigret(
         ]
         code, out = await _run(argv, timeout, cwd=tmp)
         report_path = os.path.join(tmp, f"report_{username}_simple.json")
-        found: list[dict] = []
+        if not os.path.isfile(report_path):
+            snippet = " ".join(out.split())[:160] or f"exit {code}"
+            raise ToolError(f"maigret produced no report ({snippet})")
         try:
             with open(report_path, encoding="utf-8") as fh:
                 found = parse_maigret_report(json.load(fh))
         except (OSError, ValueError) as e:
-            LOG.warning("maigret report missing/invalid at %s: %s", report_path, e)
-    return {"found": found, "top_sites": top_sites, "exit": code, "raw": out}
+            raise ToolError(f"maigret report was unreadable ({e})") from e
+        if code != 0 and not found:
+            snippet = " ".join(out.split())[:160] or f"exit {code}"
+            raise ToolError(f"maigret failed ({snippet})")
+    result = {
+        "found": found,
+        "leads": extract_maigret_leads(found),
+        "top_sites": top_sites,
+        "exit": code,
+        "raw": out,
+    }
+    if code != 0:
+        result["warning"] = f"maigret exited {code}; partial results shown"
+    return result

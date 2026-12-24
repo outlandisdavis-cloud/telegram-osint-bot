@@ -48,6 +48,7 @@ class Classify(unittest.TestCase):
             "8.8.8.8": "ip",
             "+15551234567": "phone",
             "@durov": "username",
+            "johnlandisdavis": "username",
             "example.com": "domain",
         }
         for raw, kind in cases.items():

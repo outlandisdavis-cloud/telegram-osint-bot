@@ -154,7 +154,7 @@ The more chats it lives in, the more powerful the cross-referencing becomes.
 | `/lookup <@user \| phone \| t.me link>` | **Live lookup of anyone** — resolves arbitrary usernames & phone numbers, shows bio/IDs/photo, saves to DB. Web-preview fallback without an account |
 | `/scan <@channel> [limit]` | Imports a public channel/supergroup's participants into the cross-reference graph (MTProto required); a rescan also reports members no longer present |
 | `/phone <number>` | Offline carrier/country/line-type intel + optional Numverify live cross-check (`NUMVERIFY_API_KEY`) + Telegram registration check (dossier if registered) |
-| `/email <address>` | Gravatar profile, GitHub accounts, MX/mail host, SPF/DMARC, disposable/free-provider detection, optional HIBP breach check (`HIBP_API_KEY`) and Hunter.io deliverability verification (`HUNTER_IO_KEY`) |
+| `/email <address>` | Gravatar profile, GitHub accounts, MX/mail host, SPF/DMARC, disposable/free-provider detection, optional HIBP breach timeline (`HIBP_API_KEY`) and Hunter.io deliverability verification (`HUNTER_IO_KEY`). Results are saved as a case |
 | `/github <username>` | Public GitHub profile, top repos, recent public activity (keyless) |
 | `/dns <domain>` | A, AAAA, MX, NS, TXT and CNAME records via dns.google (keyless) |
 | `/ip <ip \| domain>` | GeoIP (country/region/city/ASN/ISP), Shodan InternetDB (open ports, hostnames, software, CVEs) + optional AbuseIPDB reputation (`ABUSEIPDB_API_KEY`) and full Shodan host records (`SHODAN_API_KEY`: OS, banners, last scan) |
@@ -229,7 +229,8 @@ confidence — they produce leads, not verdicts.
   their Hamming distance — a reused avatar is one of the strongest alt-account
   signals there is.
 - **`/timeline <user>`** merges name/username history, first sightings per
-  chat, stored posts and saved cases into one chronology.
+  chat, stored posts and saved cases into one chronology. Bare handles work,
+  and if the user is not in the database the command falls back to saved cases.
 - **`/pivot <target>`** walks the identifier graph. Every `/investigate` writes
   its findings into `entities` + `entity_edges` (Telegram account, GitHub
   handles, Gravatar profile, resolved IP, plus a deliberately weak local-part
@@ -272,9 +273,11 @@ and `/media` can connect accounts that reused an avatar.
   - **GitHub** — accounts with that address set as their public email
   - **Mail hosting** — the domain's MX records (Google Workspace, Microsoft
     365, Proton, …), or a clear "no MX — this address cannot receive mail"
-  - **Have I Been Pwned** — breach history, if you add your own API key
-    (`HIBP_API_KEY` in `.env`, from haveibeenpwned.com/API/Key). Without a key
-    the check is skipped with a note.
+  - **Have I Been Pwned** — breach history as a date-sorted timeline with
+    leaked data classes, if you add your own API key (`HIBP_API_KEY` in `.env`,
+    from haveibeenpwned.com/API/Key). Password exposure is flagged. Without a
+    key the check is skipped with a note; a failed call is reported as a
+    failure, not as a missing key.
   - a tip to cross-check the email's local part as a Telegram handle.
 
 What this deliberately does *not* do: WhatsApp/Signal "registration ping"
@@ -383,12 +386,15 @@ delete those yourself.
   jobs, though results already delivered stay in chat.
 - **`/investigate <target>`** detects the target type (username, phone, email,
   domain, IP, BTC, ETH), runs the matching checks, and saves the report as a
-  case together with structured findings and a SHA-256 of the report. `/case
-  <id>` reopens it and diffs the findings against the previous case for the same
-  target, so repeat investigations show what actually changed. `/case share
-  <id>` publishes a case to `/cases` for the other operators; `/case unshare
-  <id>` makes it private again. Read-only by design: only the author can share
-  or unshare, and shared cases are marked 🤝.
+  case together with structured findings and a SHA-256 of the report. Username
+  targets also get GitHub, Sherlock, Maigret and alias checks; email targets
+  reuse `/email` plus Holehe and HIBP, then one capped pivot round on newly
+  found emails and handles. Reports open with key findings (with confidence)
+  and a source-status line. `/case <id>` reopens a case and diffs the findings
+  against the previous case for the same target, so repeat investigations show
+  what actually changed. `/case share <id>` publishes a case to `/cases` for
+  the other operators; `/case unshare <id>` makes it private again. Read-only
+  by design: only the author can share or unshare, and shared cases are marked 🤝.
 - **`/recheck add <target>`** works for usernames (Sherlock diff) and for
   infrastructure — domains, IPs, emails and phones. Infrastructure snapshots
   (RDAP registrar/nameservers, MX provider, Shodan ports/CVEs, Wayback capture,
@@ -449,9 +455,9 @@ subprocesses with hard timeouts:
   a couple of seconds. Runs with `-NP`, so it never attempts password recovery.
   No hit is not proof of absence: some sites rate-limit these checks.
 - **`/maigret <username> [top_sites]`** — Maigret username dossier across the
-  top 100 sites by default (up to 500). Recursion/extraction is disabled to keep
-  runs fast and avoid extra requests. Claimed profiles are leads, not proof of
-  a common owner.
+  top 100 sites by default (up to 500). Profile extraction is enabled so names,
+  locations and linked handles can be surfaced as unverified leads. Claimed
+  profiles are leads, not proof of a common owner.
 
 Installation layout (already done on this machine; reproduced by):
 
@@ -491,7 +497,7 @@ Its REST API can then be wired to a future `/sf` command the same way
 
 ## Tests
 
-A stdlib `unittest` suite (174 tests) covers the DB layer, resolver, intel
+A stdlib `unittest` suite covers the DB layer, resolver, intel
 queries, digest builder, module wiring, media/exif parsing, public-post
 parsing, similarity scoring, entity graph, erasure, timelines, infrastructure
 diffs and graph analytics:

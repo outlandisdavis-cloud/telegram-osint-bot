@@ -204,34 +204,24 @@ async def cmd_export(message: Message, command: CommandObject, db: Database) -> 
 
 
 TIMELINE_USAGE = (
-    "🕒 <b>Usage</b>: /timeline &lt;@user | id&gt; — or reply to one of their messages.\n"
-    "Merges name changes, sightings, stored posts and saved cases into one chronology."
+    "🕒 <b>Usage</b>: /timeline &lt;@user | handle | id&gt; — or reply to one of their messages.\n"
+    "Merges name changes, sightings, stored posts and saved cases into one chronology.\n"
+    "Bare handles work too. If the user is not in the database, saved cases are shown."
 )
 
 
-@router.message(Command("timeline"))
-async def cmd_timeline(message: Message, command: CommandObject, db: Database) -> None:
-    target = await resolve_target(db, command.args, message.reply_to_message)
-    if target is None or target.kind != "user":
-        await message.answer(TIMELINE_USAGE)
-        return
-
-    events = await db.user_timeline(target.id, limit=60)
-    if not events:
-        await message.answer(f"🕒 Nothing recorded for {target.label} yet.")
-        return
-
+def _timeline_lines(label: str, events: list[dict]) -> list[str]:
     lines = [
-        f"🕒 <b>Timeline</b> — {target.label} "
+        f"🕒 <b>Timeline</b> — {label} "
         f"({len(events)} event(s), newest first):"
     ]
     for e in events:
         stamp = short_ts(e.get("ts"))
         if e["kind"] == "name":
-            label = display_name(e.get("first"), e.get("last"))
+            name = display_name(e.get("first"), e.get("last"))
             if e.get("username"):
-                label += f" (@{e['username']})"
-            lines.append(f"  {stamp} · 🏷 {esc(label)}")
+                name += f" (@{e['username']})"
+            lines.append(f"  {stamp} · 🏷 {esc(name)}")
         elif e["kind"] == "sighting":
             where = chat_ref(e.get("title"), e.get("username"), e.get("chat_id"))
             lines.append(
@@ -245,7 +235,51 @@ async def cmd_timeline(message: Message, command: CommandObject, db: Database) -
                 f"  {stamp} · 🧭 investigated as {esc(e.get('case_kind') or 'target')} "
                 f"— /case {e['case_id']}"
             )
-    await message.answer(clip("\n".join(lines)), disable_web_page_preview=True)
+    return lines
+
+
+@router.message(Command("timeline"))
+async def cmd_timeline(message: Message, command: CommandObject, db: Database) -> None:
+    target = await resolve_target(db, command.args, message.reply_to_message)
+    if target is not None and target.kind == "user":
+        events = await db.user_timeline(target.id, limit=60)
+        if not events:
+            await message.answer(f"🕒 Nothing recorded for {target.label} yet.")
+            return
+        await message.answer(
+            clip("\n".join(_timeline_lines(target.label, events))),
+            disable_web_page_preview=True,
+        )
+        return
+
+    raw = (command.args or "").strip()
+    ident = raw.split()[0].lstrip("@") if raw else ""
+    if ident:
+        cases = await db.investigations_for_target(ident)
+        if cases:
+            events = [
+                {
+                    "ts": row["ts"],
+                    "kind": "case",
+                    "case_id": row["id"],
+                    "case_kind": row["kind"],
+                }
+                for row in cases
+            ]
+            await message.answer(
+                clip("\n".join(_timeline_lines(f"<code>{esc(ident)}</code>", events))),
+                disable_web_page_preview=True,
+            )
+            return
+        if target is None:
+            await message.answer(
+                f"🕒 Nothing recorded for <code>{esc(ident)}</code> yet.\n"
+                "Run <code>/investigate "
+                f"{esc(ident)}</code> to create a case, then try /timeline again."
+            )
+            return
+
+    await message.answer(TIMELINE_USAGE)
 
 
 MEDIA_USAGE = (

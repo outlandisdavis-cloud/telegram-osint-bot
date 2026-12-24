@@ -2,9 +2,7 @@
 /case, /pivot, plus /graph (GEXF export or in-chat network analysis)."""
 from __future__ import annotations
 
-import hashlib
 import json
-import logging
 
 from aiogram import Router
 from aiogram.filters import Command, CommandObject
@@ -15,11 +13,10 @@ from services import entities, guard
 from services.graph import export_gexf, graph_summary
 from services.investigate import build_report, classify, diff_findings, fmt_value
 from services.jobs import Job, manager
+from services.report import case_footer, save_case
 from utils.fmt import clip, esc, short_ts
 
 router = Router(name="investigate")
-
-LOG = logging.getLogger("investigate")
 
 INVESTIGATE_USAGE = (
     "🧭 <b>Usage</b>: /investigate &lt;target&gt;\n"
@@ -55,23 +52,10 @@ async def cmd_investigate(message: Message, command: CommandObject, db: Database
     async def factory(job: Job):
         job.progress = f"running {target.kind} checks"
         report, findings = await build_report(db, target)
-        digest = hashlib.sha256(report.encode("utf-8")).hexdigest()
-        case_id = await db.investigation_add(
-            actor, target.value, target.kind, report, findings, digest
+        case_id, edges, digest = await save_case(
+            db, actor, target.value, target.kind, report, findings
         )
-        edges = 0
-        try:
-            edges = await entities.record_findings(db, target.kind, target.value, findings)
-        except Exception:
-            LOG.exception("could not record findings in the entity graph")
-
-        footer = (
-            f"\n\n💾 Saved as case #{case_id} · sha256 <code>{digest[:16]}…</code>"
-        )
-        if edges:
-            footer += f" · 🕸 {edges} graph link(s)"
-        footer += f"\n/case {case_id} reopens it · /pivot {esc(target.value)} walks its links."
-        return report + footer, None
+        return report + case_footer(case_id, digest, edges, target.value), None
 
     job = manager.submit(
         message.bot, message.chat.id, actor, "investigate",

@@ -32,9 +32,12 @@ class Normalize(unittest.TestCase):
 
     def test_purpose_validation(self) -> None:
         self.assertTrue(valid_purpose("verifying a seller before a payment"))
+        self.assertTrue(valid_purpose("checking /whois output for a vendor"))
         self.assertFalse(valid_purpose("hi"))
         self.assertFalse(valid_purpose("   "))
         self.assertFalse(valid_purpose("x" * 201))
+        self.assertFalse(valid_purpose("/investigate durov /email a@b.com /sherlock durov"))
+        self.assertFalse(valid_purpose("/purpose verifying a seller before paying"))
 
     def test_command_parsing(self) -> None:
         self.assertEqual(command_of("/phone@osint_bot +1555 1234567"), ("phone", "+1555 1234567"))

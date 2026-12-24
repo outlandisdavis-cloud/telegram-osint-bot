@@ -102,6 +102,39 @@ async def record_findings(db: Database, kind: str, value: str, findings: dict) -
             edges += await link(
                 db, kind, value, "handle", local, "handle_guess", confidence=0.3
             )
+
+    if findings.get("github_profile"):
+        edges += await link(
+            db, kind, value, "handle", str(findings["github_profile"]),
+            "github_account", confidence=0.7,
+        )
+
+    for item in (findings.get("profiles") or [])[:20]:
+        url = item.get("url") if isinstance(item, dict) else str(item)
+        if url:
+            edges += await link(
+                db, kind, value, "url", url, "claimed_profile", confidence=0.5
+            )
+
+    for site in (findings.get("holehe") or [])[:20]:
+        edges += await link(
+            db, kind, value, "handle", str(site), "registered_on", confidence=0.55
+        )
+
+    for email in (findings.get("emails") or [])[:5]:
+        edges += await link(
+            db, kind, value, "email", str(email), "extracted_email", confidence=0.45
+        )
+
+    for handle in (findings.get("linked_handles") or [])[:8]:
+        edges += await link(
+            db, kind, value, "handle", str(handle), "linked_handle", confidence=0.4
+        )
+
+    for handle in (findings.get("aliases") or [])[:8]:
+        edges += await link(
+            db, kind, value, "handle", str(handle), "alias_variant", confidence=0.35
+        )
     return edges
 
 
